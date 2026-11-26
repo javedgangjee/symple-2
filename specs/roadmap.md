@@ -14,7 +14,6 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 8. **Settings.** The caregiver sets the scan time, the post click delay, the selection mode, the dwell time, the dwell style, whether the progress bar is shown, the theme, and the voice with its rate, pitch and volume. The layout of columns or rows is not set here. The user decided on 2026-11-23 that it is a setting of each board, which feature 9 adds. The settings panel shows the credit for the Mulberry symbols and for the Lucide icons. The Sign out button moves from the footer into the settings panel, and the new settings join the sync of feature 3. Covers: Speech output (caregiver picks the voice), Principle 5. Status: done.
 9. **Board editing.** The caregiver adds, removes, moves and edits boards and cells on the device, and sets the layout of each board to columns or rows, and the changes are saved and join the sync of feature 3. An empty board shows an Add button, which is a caregiver control that scanning skips. An empty group shows nothing out of edit mode and keeps its place in the grid. Covers: Users (secondary user), Operating Context (caregiver configures on the same device), Principle 5. Status: done.
 23. **Symbols and icons for a tile.** In the tile dialog the caregiver gives a tile a Mulberry symbol or a Lucide icon, and searches all the Mulberry symbols and all the Lucide icons by name. Covers: Capabilities (cell contents), Principle 5, the user's request of 2026-11-24. Status: done.
-7. **Word suggestions.** The keyboard shows suggested words for the word being typed. The keyboard itself was merged into feature 2 on 2026-11-16, and speaking the message moved to feature 5. Covers: Product Purpose (say something to the person in the room), the keyboard mockup. Status: planned.
 
 ## Release
 
@@ -28,6 +27,10 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 ## Media
 
 14. **Music, photos and video.** The user picks and plays music, looks through photos, and picks and watches a video, all alone. The three activities are built in one feature. Covers: Capabilities (activities), Product Purpose. Status: planned.
+
+## Keyboard
+
+7. **Word suggestions.** The keyboard shows suggested words for the word being typed. The keyboard itself was merged into feature 2 on 2026-11-16, and speaking the message moved to feature 5. Covers: Product Purpose (say something to the person in the room), the keyboard mockup. Status: planned.
 
 ## Activities
 
@@ -172,6 +175,7 @@ Each question must be answered in the plan of the feature it names.
 - Feature 13: the folder `context/` was removed from every commit and is kept on the development Mac only.
 - Feature 13: the user connected the domain `symple-aac.com` to the same Hosting site during the validate run. The requirements of the feature had said the release has no domain of its own.
 - Feature 7: no patent attorney needs to confirm the limits in tech-stack.md before word suggestions are built. The user decided this on 2026-11-25 and removed the open question. The patent check of the plan and the limits themselves still apply.
+- Feature 7: word suggestions are built after the media feature, which is feature 14. The user moved the feature on 2026-11-25, so the Mac app of feature 10 is the next feature to plan.
 - Feature 13: the feature was merged, pushed and made public on 2026-11-25, during its validate run, because check H3 of its validation.md, which looks at the public repo, needs the public repo.
 
 ## Skipped checks
