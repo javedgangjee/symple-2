@@ -1,6 +1,6 @@
 # Each target calls the npm script of the same name. See package.json.
 
-.PHONY: install start stop build test e2e lint format-check check-pictures check-release test-mac mac check deploy
+.PHONY: install start stop build test e2e lint format-check check-pictures check-release test-mac e2e-mac mac check deploy
 
 # Installs the packages and the Chromium browser that the end to end tests use.
 install:
@@ -42,6 +42,10 @@ check-release:
 test-mac:
 	npm run test:mac
 
+# Builds the app and runs the end to end tests of the Mac app, which start Electron on the build.
+e2e-mac:
+	npm run e2e:mac
+
 # Builds the app and makes the disk image of the Mac app in release/. The target check does not run
 # it, because it downloads Electron for both kinds of Mac and takes a few minutes.
 mac:
@@ -57,6 +61,7 @@ check:
 	$(MAKE) test-mac
 	$(MAKE) e2e
 	$(MAKE) build
+	$(MAKE) e2e-mac
 
 # Builds the app and sends the build to Firebase Hosting, which serves it at https://symple-2.web.app.
 # It does not run the checks, so run `make check` first.

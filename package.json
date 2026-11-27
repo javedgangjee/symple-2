@@ -16,6 +16,7 @@
     "check:release": "node scripts/check-release.mjs && node --test scripts/check-release.test.mjs",
     "test:mac": "node --test electron/files.test.mjs",
     "mac:start": "npm run build && electron .",
+    "e2e:mac": "npm run build && playwright test -c playwright.electron.config.ts",
     "mac": "npm run build && electron-builder --mac -c.mac.identity=${APPLE_TEAM_ID:--}"
   },
   "private": true,
