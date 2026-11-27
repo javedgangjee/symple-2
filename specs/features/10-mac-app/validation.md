@@ -58,6 +58,7 @@ The tests are in `e2e/electron/mac-app.spec.ts`. Unless a case says otherwise, t
 | MA14 | The home screen is shown. | The window is at least 1024 wide and 768 high, and it cannot be set to 800 by 600. |
 | MA15 | The Mac app is running with its window open. | No power save blocker of Electron is started. Added on 2026-11-26, when the user decided that the Mac app does not keep the Mac awake. |
 | MA16 | The board Needs is shown and the page of the window is made to crash. | The window shows the board Needs again, at `app://symple/board/needs`. Added on 2026-11-27 for finding 1 of review.md, which says that a crashed page leaves a dead window. |
+| MA17 | The page asks whether it may read the location, and asks for leave to show notifications. | Both answers are `denied`. Added on 2026-11-27 for finding 3 of review.md, which says that the window grants every permission a page asks for. |
 
 ### A5. The package (1, 19, 21, 22, 23)
 

@@ -10,7 +10,7 @@
 // Nothing here stops the Mac or its display from sleeping. The caregiver sets the sleep times in
 // the settings of the Mac.
 
-import { app, BrowserWindow, Menu, net, protocol, screen, shell } from 'electron';
+import { app, BrowserWindow, Menu, net, protocol, screen, session, shell } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { APP_ORIGIN, APP_SCHEME, fileFor } from './files.mjs';
@@ -48,6 +48,18 @@ function serveBuild() {
     }
     return net.fetch(pathToFileURL(file).href);
   });
+}
+
+/**
+ * Refuses every permission that a page can ask for, such as the camera, the microphone and the
+ * location. Electron grants them all when an app says nothing. No feature needs one yet, and a
+ * feature that does adds it here by name.
+ */
+function refusePermissions() {
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) =>
+    answer(false),
+  );
+  session.defaultSession.setPermissionCheckHandler(() => false);
 }
 
 /**
@@ -176,6 +188,7 @@ if (app.requestSingleInstanceLock()) {
   // end, so the module would wait for itself.
   app.whenReady().then(() => {
     serveBuild();
+    refusePermissions();
     setMenu();
     window = openWindow();
   });

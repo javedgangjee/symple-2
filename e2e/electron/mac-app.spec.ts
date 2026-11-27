@@ -247,3 +247,13 @@ test('MA16: after a crash of the page the window shows the app again', async ({
   const needs = { address: `${APP_ADDRESS}board/needs`, title: 'Needs' };
   await expect.poll(() => shown(app)).toEqual(needs);
 });
+
+test('MA17: the page is refused every permission', async ({ start, signedInFolder }) => {
+  const { page } = await start(signedInFolder);
+  await expect(title(page)).toHaveText('Home');
+  const states = await page.evaluate(async () => ({
+    location: (await navigator.permissions.query({ name: 'geolocation' })).state,
+    notifications: await Notification.requestPermission(),
+  }));
+  expect(states).toEqual({ location: 'denied', notifications: 'denied' });
+});
