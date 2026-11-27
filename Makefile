@@ -1,6 +1,6 @@
 # Each target calls the npm script of the same name. See package.json.
 
-.PHONY: install start stop build test e2e lint format-check check-pictures check-release check deploy
+.PHONY: install start stop build test e2e lint format-check check-pictures check-release test-mac check deploy
 
 # Installs the packages and the Chromium browser that the end to end tests use.
 install:
@@ -38,6 +38,10 @@ check-pictures:
 check-release:
 	npm run check:release
 
+# Runs the unit tests of the Electron code of the Mac app.
+test-mac:
+	npm run test:mac
+
 # Runs every check in turn and stops at the first one that fails.
 check:
 	$(MAKE) lint
@@ -45,6 +49,7 @@ check:
 	$(MAKE) check-pictures
 	$(MAKE) check-release
 	$(MAKE) test
+	$(MAKE) test-mac
 	$(MAKE) e2e
 	$(MAKE) build
 
