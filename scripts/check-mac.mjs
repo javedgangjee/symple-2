@@ -26,6 +26,7 @@ const MUST_HOLD = [
   'dist/symple/browser/index.html',
   'electron/main.mjs',
   'electron/files.mjs',
+  'electron/data-folder.mjs',
   'package.json',
 ];
 // The folders of the project that must stay out of the app.

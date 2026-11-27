@@ -3,7 +3,8 @@
 // Usage: npm run mac:start
 //        electron . --user-data-dir=<folder>
 // The second form keeps the data of the app, which includes the sign in, in <folder>. The end to
-// end tests in e2e/electron/ use it, so they never touch the real sign in.
+// end tests in e2e/electron/ use it, so they never touch the real sign in. With no folder given,
+// electron/data-folder.mjs says where the data is kept.
 //
 // The window loads the build from app://symple/, and electron/files.mjs says which file answers
 // an address. The page gets nothing from Electron: it has no preload script and no Node access.
@@ -13,6 +14,7 @@
 import { app, BrowserWindow, Menu, net, protocol, screen, session, shell } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { dataFolderFor } from './data-folder.mjs';
 import { APP_ORIGIN, APP_SCHEME, fileFor } from './files.mjs';
 
 // The folder that `ng build` writes. The packaged app holds it at the same place.
@@ -168,8 +170,12 @@ protocol.registerSchemesAsPrivileged([
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 // The data folder is set before the lock is asked for, because the lock is kept in that folder.
-const dataFolder = app.commandLine.getSwitchValue('user-data-dir');
-if (dataFolder !== '') {
+const dataFolder = dataFolderFor({
+  asked: app.commandLine.getSwitchValue('user-data-dir'),
+  packaged: app.isPackaged,
+  appData: app.getPath('appData'),
+});
+if (dataFolder !== undefined) {
   app.setPath('userData', dataFolder);
 }
 

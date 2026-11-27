@@ -62,7 +62,7 @@ The Mac app is the same build in an Electron window. It loads its files from the
 
 - `npm run mac:start` builds the app and starts it from the repo.
 - `npm run mac` builds the app and makes the disk image `release/Symple-<version>-universal.dmg`, which runs on Apple silicon and on Intel Macs. It takes a few minutes. Open the disk image and drag Symple to Applications. `node scripts/check-mac.mjs` then checks the package.
-- The Mac app keeps its data, which includes the sign in, in `~/Library/Application Support/Symple`. A start from the repo and the installed app use that same folder, so they share the sign in. The end to end tests use a data folder of their own.
+- The installed Mac app keeps its data, which includes the sign in, in `~/Library/Application Support/Symple`. A start from the repo keeps its data in `~/Library/Application Support/Symple Dev`, so it has a sign in of its own and runs beside the installed app. The end to end tests use a data folder of their own.
 - Only one copy runs, and closing the window quits the app. The app does not keep the Mac awake, so set the sleep times in the settings of the Mac.
 
 With no signing values, the app is signed ad hoc. It opens on the Mac that built it. On another Mac it opens only after the user allows it under System Settings, Privacy and Security. To sign it with a Developer ID, set `APPLE_TEAM_ID` in the shell before `npm run mac`, with the Developer ID Application certificate of that team in the keychain. With `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` also set, the app is sent to Apple to be notarized. This path has not been tried yet. No signing value is kept in the repo, and `electron-builder.yml` says more.

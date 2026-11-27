@@ -34,6 +34,14 @@ The tests are in `electron/files.test.mjs`. Each case uses a made-up build folde
 | FL8 | `app://other/index.html` and `https://symple/index.html` | No file is returned for either. |
 | FL9 | `app://symple/symbols/help%20me.svg`, with the file `symbols/help me.svg` added to the folder | The file is `symbols/help me.svg`. |
 
+The three cases below were added on 2026-11-27 for finding 2 of review.md, which says that a start from the repo shares the data folder and the single-copy lock of the installed app. They are in `electron/data-folder.test.mjs`.
+
+| Case | Input | Expected result |
+| ---- | ----- | --------------- |
+| DF1 | The installed app, with no data folder asked for. | No folder is set, so Electron keeps `~/Library/Application Support/Symple`. |
+| DF2 | A start from the repo, with no data folder asked for. | The folder is `Symple Dev` inside the folder of macOS for the data of apps. |
+| DF3 | The data folder `/tmp/data` is asked for with `--user-data-dir`, in the installed app and in a start from the repo. | The folder is `/tmp/data` for both. |
+
 ### A4. End to end tests of the Mac app (2, 5, 9, 10, 11, 15, 16, 17, 18)
 
 Command: `npm run e2e:mac`
