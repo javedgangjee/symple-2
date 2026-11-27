@@ -2,7 +2,7 @@
 
 Symple is an app that lets people who cannot speak or point use a computer alone, by switch scanning. A switch is a single button. The app moves a highlight over the choices, and a press of the switch picks the highlighted one.
 
-Symple is one Angular app. The web app is live, and a Mac app and an iPad app will follow.
+Symple is one Angular app. The web app is live. The Mac app can be built from this repo, and its public download waits until the app is signed by Apple. An iPad app will follow.
 
 ## Try it
 
@@ -56,6 +56,17 @@ The caregiver changes the boards in edit mode. Open the settings panel and press
 
 Once a board has changed, the whole set of boards is kept in the local storage of the browser under `symple.boards` and `symple.tiles`, and it syncs to the account. A sign out removes it from the device.
 
+## Mac app
+
+The Mac app is the same build in an Electron window. It loads its files from the disk at the address `app://symple/`, and it signs in to the same Firebase project as the web app. It has no public download yet.
+
+- `npm run mac:start` builds the app and starts it from the repo.
+- `npm run mac` builds the app and makes the disk image `release/Symple-<version>-universal.dmg`, which runs on Apple silicon and on Intel Macs. It takes a few minutes. Open the disk image and drag Symple to Applications. `node scripts/check-mac.mjs` then checks the package.
+- The Mac app keeps its data, which includes the sign in, in `~/Library/Application Support/Symple`. A start from the repo and the installed app use that same folder, so they share the sign in. The end to end tests use a data folder of their own.
+- Only one copy runs, and closing the window quits the app. The app does not keep the Mac awake, so set the sleep times in the settings of the Mac.
+
+With no signing values, the app is signed ad hoc. It opens on the Mac that built it. On another Mac it opens only after the user allows it under System Settings, Privacy and Security. To sign it with a Developer ID, set `APPLE_TEAM_ID` in the shell before `npm run mac`, with the Developer ID Application certificate of that team in the keychain. With `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` also set, the app is sent to Apple to be notarized. This path has not been tried yet. No signing value is kept in the repo, and `electron-builder.yml` says more.
+
 ## npm scripts
 
 - `npm start` serves the app at `http://localhost:4200`.
@@ -67,6 +78,10 @@ Once a board has changed, the whole set of boards is kept in the local storage o
 - `npm run check:pictures` checks the lists of symbols and icons against their files.
 - `npm run check:release` checks the files of the release and looks for secrets. The Release section says more.
 - `npm run deploy` builds the app and sends the build to Firebase Hosting.
+- `npm run mac:start` builds the app and starts the Mac app from the repo.
+- `npm run mac` builds the app and makes the disk image of the Mac app in `release/`.
+- `npm run test:mac` runs the unit tests of the Electron code with `node --test`.
+- `npm run e2e:mac` builds the app and runs the end to end tests of the Mac app. Playwright starts Electron on the build.
 
 ## Make targets
 
@@ -74,8 +89,10 @@ Once a board has changed, the whole set of boards is kept in the local storage o
 - `make stop` ends the dev server on port 4200.
 - `make start`, `make build`, `make test`, `make e2e` and `make lint` call the npm script of the same name.
 - `make format-check` calls `npm run format:check`, `make check-pictures` calls `npm run check:pictures` and `make check-release` calls `npm run check:release`.
-- `make check` runs lint, format-check, check-pictures, check-release, test, e2e and build in turn. It stops at the first one that fails.
+- `make test-mac` calls `npm run test:mac`, `make e2e-mac` calls `npm run e2e:mac` and `make mac` calls `npm run mac`.
+- `make check` runs lint, format-check, check-pictures, check-release, test, test-mac, e2e, build and e2e-mac in turn. It stops at the first one that fails.
 - `make deploy` calls `npm run deploy`. It is not part of `make check`.
+- `make mac` is not part of `make check`, because it downloads Electron for both kinds of Mac and takes a few minutes.
 
 ## Release
 

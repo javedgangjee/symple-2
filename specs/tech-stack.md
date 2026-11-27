@@ -7,6 +7,7 @@ The versions below were set on 2026-11-16.
 - The app is written in TypeScript with strict mode on.
 - The interface is one Angular 22 app. All three targets use the same build.
 - Electron 45 packages the build as the Mac app.
+- The Mac app serves the build from its own address `app://symple/`. Its code is plain JavaScript modules in `electron/`. `main.mjs` holds the one window, and `files.mjs` maps an address to a file of the build. The page runs with context isolation and the sandbox on, with no preload script. The app keeps its data in `~/Library/Application Support/Symple`, and it does not keep the Mac awake. Added on 2026-11-26.
 - Capacitor 8 packages the build as the iPad app. There is no iPhone layout.
 - The web version is the Angular app served to a browser on a Mac. Firebase Hosting serves it at `https://symple-2.web.app`, from the hosting block of `firebase.json`. `make deploy` builds the app and deploys it, and only the user runs it. Added on 2026-11-25. The user's own domain `symple-aac.com` is connected to the same Hosting site and is in the authorised domains of Firebase Auth. Its DNS is at Cloudflare, with an A record that must stay on DNS only, because a proxied record stops Firebase from renewing the certificate. Added on 2026-11-25.
 
@@ -17,6 +18,8 @@ The versions below were set on 2026-11-16.
 - Xcode is needed to build the iPad app. It is not installed on the development Mac yet.
 - ESLint with angular-eslint 22 checks the code and the templates. Prettier formats the files. Added on 2026-11-16.
 - `node scripts/check-release.mjs` checks the files of the public release, and it looks for secrets in the tracked files and in every commit of the history. `make check` runs it. Added on 2026-11-25.
+- electron-builder 26 makes the Mac app and one universal disk image, `release/Symple-<version>-universal.dmg`, from `electron-builder.yml`. `.gitignore` names `/release/`. `node scripts/check-mac.mjs` checks the package. `npm run mac` makes it, and `make check` leaves it out. The Mac app is offered only as a download, and it does not go to the Mac App Store. Added on 2026-11-26.
+- With no signing values the Mac app is signed ad hoc. With `APPLE_TEAM_ID` set it is signed with the Developer ID Application certificate of that team in the keychain, and with `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` also set it is notarized. The values come from the environment and are never in the repo. The development Mac has no Developer ID certificate, so that path has not been tried. Added on 2026-11-26.
 - The code is under the Apache License 2.0. `LICENSE` holds its text, and `NOTICE` says which files the licences of Mulberry, Lucide and Libre Franklin cover. Decided on 2026-11-25.
 
 ## Tests
@@ -26,6 +29,7 @@ The versions below were set on 2026-11-16.
 - axe-core runs inside the Playwright tests and checks each screen against WCAG 2.2 Level AA.
 - Every screen for the primary user has an end to end test that reaches each target by single switch scanning. The scanning tests store their settings before the app starts and move the clock of the page with the Playwright clock, in `e2e/support/scan.ts`, so no test waits in real time.
 - The tests never reach Firebase, and they do not use the Firebase emulator, because the development Mac has no Java. The unit tests use fakes of the auth source and the cloud store. The end to end tests answer the Firebase Auth network calls with canned replies and block the Firestore calls, in `e2e/support/firebase.ts`. A setup project signs in once and saves the browser state, and the other tests start from it. The Firestore access rules are checked by hand.
+- `node --test` runs the unit tests of the Electron code in `electron/files.test.mjs`. Playwright starts the Mac app with Electron for its end to end tests, from `playwright.electron.config.ts`, with the tests in `e2e/electron/`. Each start gets a data folder of its own. The window gets the canned replies of `e2e/support/firebase.ts`, and the Chromium switch `--host-resolver-rules` makes every host under `googleapis.com` unknown, so no call reaches Firebase. `make check` runs both. Added on 2026-11-26.
 
 ## Data
 
@@ -52,7 +56,7 @@ The versions below were set on 2026-11-16.
 - The system source uses the default voice of the browser when that voice is English. Otherwise it uses the first English voice in the list. The source asks for the list of voices when it is made, and a pick that finds the list empty waits up to one second for it. With no English voice, or with no voices after the wait, nothing is spoken and one warning goes to the console.
 - The caregiver picks the voice and sets its rate, pitch and volume in the settings panel. The four values are stored under `symple.voice`, `symple.voiceRate`, `symple.voicePitch` and `symple.voiceVolume`, and they are synced. The voice is stored as the id that the browser gives it. The list holds the English voices only. Until a voice is picked, and when the stored voice is not on the device, for example after a sync from another device, the rule above picks the voice and the stored choice is kept.
 - A voice that runs on a server, such as the Google voices of Chrome, is used like any other. With such a voice, speech needs a network and the spoken text leaves the device.
-- As far as is known, Chrome speaks only after the page has had a key press, a click or a tap since it was loaded. This has not been confirmed by hand. If it holds, in `dwell` mode with a head tracker, a pointer that only moves does not count, and after a reload nothing is spoken until someone presses a key or clicks once. Feature 10 can lift this in Electron.
+- As far as is known, Chrome speaks only after the page has had a key press, a click or a tap since it was loaded. This has not been confirmed by hand. If it holds, in `dwell` mode with a head tracker, a pointer that only moves does not count, and after a reload nothing is spoken until someone presses a key or clicks once. Feature 10 can lift this in Electron. The Mac app starts with the Electron switch that lets a page play sound with no key press or click. Check H3 of the validation.md of feature 10, which tries speech before any key press, will say whether that is enough. Added on 2026-11-26.
 - The `Speech` service does not speak a text that is empty or holds only white space.
 - The end to end tests put a stand-in for the Web Speech API on every page that the helpers `openBoard` and `open` load, in `e2e/support/speech.ts`, so no test speaks aloud. A page that a test opens with `page.goto` does not get it.
 

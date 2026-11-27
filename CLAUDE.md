@@ -26,6 +26,9 @@ The app needs Node 22.22.3 or a later Node 22 release.
 - Build: `npm run build`
 - Unit tests: `npm test`
 - End to end tests: `npm run e2e`. Run `make install` first to get Chromium.
+- Unit tests of the Mac app: `npm run test:mac`
+- End to end tests of the Mac app: `npm run e2e:mac`. It builds the app first, and Playwright starts Electron on the build.
+- Disk image of the Mac app: `npm run mac`. It builds the app and writes the disk image to `release/`. `make check` leaves it out.
 - Lint: `npm run lint`, and `npm run format:check` for formatting.
-- All checks in turn: `make check`
+- All checks in turn, with the two test commands of the Mac app: `make check`
 - Deploy the web app: `make deploy`. Only the user runs it.
