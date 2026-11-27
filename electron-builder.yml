@@ -6,8 +6,9 @@
 #
 # No signing value is kept in this file or anywhere else in the repo. See the part on signing below.
 
+# The name of the app is the field `productName` of package.json, which is Symple. Electron reads
+# the same field at run time, for its menu and for the name of its data folder.
 appId: com.symple-aac.symple
-productName: Symple
 
 directories:
   output: release

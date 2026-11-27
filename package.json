@@ -1,5 +1,6 @@
 {
   "name": "symple",
+  "productName": "Symple",
   "version": "0.1.0",
   "description": "An app that lets people who cannot speak or point use a computer alone, by switch scanning.",
   "author": "Javed Gangjee",
