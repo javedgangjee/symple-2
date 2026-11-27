@@ -29,6 +29,9 @@ async function windowSize(app: ElectronApplication): Promise<{ width: number; he
 async function shown(app: ElectronApplication): Promise<{ address: string; title: string }> {
   return app.evaluate(async ({ BrowserWindow }) => {
     const { webContents } = BrowserWindow.getAllWindows()[0];
+    if (webContents.isCrashed()) {
+      return { address: webContents.getURL(), title: '' };
+    }
     const title: unknown = await webContents.executeJavaScript(
       'document.querySelector("h1")?.textContent ?? ""',
     );
@@ -225,4 +228,22 @@ test('MA15: the Mac app starts no power save blocker', async ({ start, signedInF
     Array.from({ length: 20 }, (_, id) => id).filter((id) => powerSaveBlocker.isStarted(id)),
   );
   expect(started).toEqual([]);
+});
+
+test('MA16: after a crash of the page the window shows the app again', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { app, page } = await start(signedInFolder);
+  await pressTo(page, 'Needs', 'Needs');
+  // Playwright cannot answer the calls of a page that it has lost, and the page would wait for
+  // it. So the canned replies are taken away first. No Firebase host is known to the Mac app
+  // of the tests, so the page that is loaded again finds no network, as in case MA13.
+  await page.unrouteAll();
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer(),
+  );
+  // Playwright loses the page with the crash, so the Mac app itself says what its window shows.
+  const needs = { address: `${APP_ADDRESS}board/needs`, title: 'Needs' };
+  await expect.poll(() => shown(app)).toEqual(needs);
 });

@@ -20,6 +20,10 @@ const BUILD_FOLDER = join(app.getAppPath(), 'dist', 'symple', 'browser');
 const START_ADDRESS = `${APP_ORIGIN}/`;
 const WINDOW_SIZE = { width: 1440, height: 900 };
 const SMALLEST_WINDOW_SIZE = { width: 1024, height: 768 };
+// A page that crashes is loaded again, at most this many times in this many milliseconds. A page
+// that crashes as soon as it loads would otherwise be loaded for ever.
+const MOST_RELOADS = 3;
+const RELOADS_COUNTED_FOR = 60_000;
 
 /** Tells whether `address` is inside the app, which is every address under app://symple/. */
 function isInsideApp(address) {
@@ -87,6 +91,7 @@ function openWindow() {
     },
   });
   keepInsideApp(window.webContents);
+  bringBackAfterCrash(window.webContents);
   window.loadURL(START_ADDRESS);
   return window;
 }
@@ -107,6 +112,26 @@ function keepInsideApp(contents) {
       shell.openExternal(url);
     }
     return { action: 'deny' };
+  });
+}
+
+/**
+ * Loads the page of a window again when it has crashed, so the window is never left dead. The
+ * primary user cannot restart the app alone, and the app stays open all day. A page that is
+ * frozen and has not crashed is not covered.
+ */
+function bringBackAfterCrash(contents) {
+  let reloads = [];
+  contents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') {
+      return;
+    }
+    const now = Date.now();
+    reloads = reloads.filter((time) => now - time < RELOADS_COUNTED_FOR);
+    if (reloads.length < MOST_RELOADS) {
+      reloads.push(now);
+      contents.reload();
+    }
   });
 }
 

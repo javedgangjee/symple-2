@@ -57,6 +57,7 @@ The tests are in `e2e/electron/mac-app.spec.ts`. Unless a case says otherwise, t
 | MA13 | The Firestore and Firebase Auth calls are blocked and the Mac app is started again, signed in. | The home screen is shown and the board Needs opens. |
 | MA14 | The home screen is shown. | The window is at least 1024 wide and 768 high, and it cannot be set to 800 by 600. |
 | MA15 | The Mac app is running with its window open. | No power save blocker of Electron is started. Added on 2026-11-26, when the user decided that the Mac app does not keep the Mac awake. |
+| MA16 | The board Needs is shown and the page of the window is made to crash. | The window shows the board Needs again, at `app://symple/board/needs`. Added on 2026-11-27 for finding 1 of review.md, which says that a crashed page leaves a dead window. |
 
 ### A5. The package (1, 19, 21, 22, 23)
 
