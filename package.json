@@ -1,6 +1,8 @@
 {
   "name": "symple",
   "version": "0.1.0",
+  "description": "An app that lets people who cannot speak or point use a computer alone, by switch scanning.",
+  "author": "Javed Gangjee",
   "main": "electron/main.mjs",
   "scripts": {
     "build": "ng build",
@@ -13,7 +15,8 @@
     "deploy": "npm run build && npx firebase-tools deploy --only hosting",
     "check:release": "node scripts/check-release.mjs && node --test scripts/check-release.test.mjs",
     "test:mac": "node --test electron/files.test.mjs",
-    "mac:start": "npm run build && electron ."
+    "mac:start": "npm run build && electron .",
+    "mac": "npm run build && electron-builder --mac -c.mac.identity=${APPLE_TEAM_ID:--}"
   },
   "private": true,
   "engines": {
@@ -41,6 +44,7 @@
     "@types/node": "^22.20.5",
     "angular-eslint": "22.7.0",
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.1",
     "eslint": "^10.14.0",
     "jsdom": "^30.0.0",
     "lucide-static": "1.77.0",

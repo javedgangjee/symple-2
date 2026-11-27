@@ -4,3 +4,5 @@ specs/
 .claude/
 # The editor settings file belongs to the user and keeps its own layout.
 .vscode/settings.json
+# The Mac app and its disk image, which `npm run mac` makes.
+release/
