@@ -1,0 +1,127 @@
+# Feature 10: Mac app. Validation
+
+The numbers in brackets are the items in requirements.md that a check covers. "The Mac app" is Symple packaged with Electron, "the build" is `dist/symple/browser`, and "the disk image" is the `.dmg` file in `release/`. In the automated checks the Mac app runs from the folder of the repo with a fresh data folder, and Firebase is answered by canned replies.
+
+## Automated checks
+
+### A1. Build, lint and format (1, 7)
+
+Commands: `npm run build`, `npm run lint` and `npm run format:check`
+
+- Each ends with no errors, and the build writes `dist/symple/browser/index.html`.
+
+### A2. The tests of the web app (7)
+
+Commands: `npm test` and `npm run e2e`
+
+- Every test that passed before the feature still passes. No test file of the web app is changed.
+
+### A3. Unit tests of the Electron code (5, 9, 10)
+
+Command: `npm run test:mac`
+
+The tests are in `electron/files.test.mjs`. Each case uses a made-up build folder that holds `index.html`, `main-ABC123.js`, `symbols/help.svg` and `media/font.woff2`.
+
+| Case | Input | Expected result |
+| ---- | ----- | --------------- |
+| FL1 | `app://symple/` | The file is `index.html`. |
+| FL2 | `app://symple/main-ABC123.js` | The file is `main-ABC123.js`. |
+| FL3 | `app://symple/symbols/help.svg` | The file is `symbols/help.svg`. |
+| FL4 | `app://symple/board/needs` | The file is `index.html`. |
+| FL5 | `app://symple/sign-in?next=home#top` | The file is `index.html`. |
+| FL6 | `app://symple/symbols/missing.svg` | No file is returned. |
+| FL7 | `app://symple/../package.json` and `app://symple/%2e%2e/package.json` | No file is returned for either. |
+| FL8 | `app://other/index.html` and `https://symple/index.html` | No file is returned for either. |
+| FL9 | `app://symple/symbols/help%20me.svg`, with the file `symbols/help me.svg` added to the folder | The file is `symbols/help me.svg`. |
+
+### A4. End to end tests of the Mac app (2, 5, 9, 10, 11, 15, 16, 17, 18)
+
+Command: `npm run e2e:mac`
+
+The tests are in `e2e/electron/mac-app.spec.ts`. Unless a case says otherwise, the caregiver is signed in.
+
+| Case | Input | Expected result |
+| ---- | ----- | --------------- |
+| MA1 | The Mac app is started with nobody signed in. | One window opens at an address under `app://symple/` and shows the sign in screen. |
+| MA2 | The caregiver signs in. | The home screen shows its four cells. |
+| MA3 | The home screen is shown. | The font Libre Franklin is loaded, by `document.fonts.check`. |
+| MA4 | The board Needs is opened. | The image of its first symbol has a natural width above 0. |
+| MA5 | The board Needs is shown and the window is reloaded. | The board Needs is shown again, at `app://symple/board/needs`. |
+| MA6 | The caregiver is signed in, the Mac app is quit and started again with the same data folder. | The home screen is shown, with no sign in screen. |
+| MA7 | The home screen is shown in `step` mode. Tab is pressed twice and then Enter twice. | The highlight moves to the second group, and the board of its first cell opens. No menu takes the keys. |
+| MA8 | The settings panel is opened and the link "Source code" is pressed. | The address of the repo is handed to the default browser, which the test replaces with a stand-in. The window still shows `app://symple/`, and no second window opens. |
+| MA9 | The page sets `location.href` to `https://example.com/`. | The window still shows an address under `app://symple/`. |
+| MA10 | The page reads `window.require` and `window.process`. | Both are undefined. |
+| MA11 | A second copy of the Mac app is started with the same data folder. | The second copy ends, and the first still has its one window. |
+| MA12 | The window is closed. | The Mac app ends. |
+| MA13 | The Firestore and Firebase Auth calls are blocked and the Mac app is started again, signed in. | The home screen is shown and the board Needs opens. |
+| MA14 | The home screen is shown. | The window is at least 1024 wide and 768 high, and it cannot be set to 800 by 600. |
+| MA15 | The Mac app is running with its window open. | No power save blocker of Electron is started. Added on 2026-11-26, when the user decided that the Mac app does not keep the Mac awake. |
+
+### A5. The package (1, 19, 21, 22, 23)
+
+Command: `npm run mac`, then `node scripts/check-mac.mjs`
+
+Step 3 of plan.md, which packages the Mac app, creates `scripts/check-mac.mjs`.
+
+| Case | Input | Expected result |
+| ---- | ----- | --------------- |
+| PK1 | The folder `release/`. | It holds one disk image whose name has the version of `package.json`. |
+| PK2 | `Info.plist` of the app. | The name is Symple, the id is `com.symple-aac.symple`, and the version is the version of `package.json`. |
+| PK3 | The program file of the app, read with `lipo -archs`. | It lists `x86_64` and `arm64`. |
+| PK4 | The files inside the app. | They hold the build and the folder `electron/`. They hold no `node_modules` folder of the project, no file under `specs/`, `context/`, `e2e/` or `src/`. |
+| PK5 | `codesign --verify --deep` on the app. | It ends with no error. |
+| PK6 | The tracked files. | No tracked file is under `release/`, and `.gitignore` names `/release/`. |
+
+## Manual checks
+
+The user runs these on the development Mac, with the app from the disk image of check A5, which is the package.
+
+### H1. Open the packaged app (1, 2, 16, 22)
+
+1. Open the disk image, drag Symple to Applications and open it. If macOS refuses, allow it under System Settings, Privacy and Security.
+2. Expected: the window opens with the sign in screen. The Dock shows the blue Symple icon and the name Symple.
+3. Sign in with a real account.
+4. Expected: the home screen appears with its symbols and in Libre Franklin. A single switch on Enter scans and picks, as in the web app.
+
+### H2. The sign in is kept (11)
+
+1. Quit Symple with Command and Q, and open it again.
+2. Expected: the home screen appears with no sign in screen.
+3. Restart the Mac and open Symple.
+4. Expected: the same.
+
+### H3. Speech before any key press (4, 12)
+
+1. In the settings panel set the selection mode to `dwell`. Quit Symple and open it again.
+2. Without a key press or a click, rest the pointer on a cell of the board Needs until it is picked.
+3. Expected: the phrase is spoken.
+4. Do the same in Chrome at `https://symple-2.web.app`, after a reload.
+5. Write down whether Chrome spoke. This answers the open question of the roadmap and does not fail the check.
+
+### H4. A long text (4, 13)
+
+1. In the Mac app, open the settings panel and look at the list of voices.
+2. Write down whether any voice is a Google voice. Expected: the list holds the English voices of macOS.
+3. On the keyboard, write a message that takes about 60 seconds to speak, and pick the message.
+4. Expected: the message is spoken to its end.
+5. Do the same in Chrome with a Google voice, and write down whether it was cut off. This answers the open question of the roadmap and does not fail the check.
+
+### H5. No network (5)
+
+1. Turn Wi-Fi off, quit Symple and open it again.
+2. Expected: the home screen appears, the boards open with their symbols, and a phrase is spoken with a macOS voice.
+
+### H6. Open all day (3, 15)
+
+1. Leave Symple open for eight hours with the scan running, and let the Mac sleep and wake at least once in that time.
+2. Expected: the Mac and its display go to sleep at the times set in the settings of the Mac. After the wake the scan runs, a pick speaks, and the caregiver is still signed in.
+3. Open Symple a second time from the Dock or from Applications.
+4. Expected: no second window opens.
+
+### H7. The signed download, after step 7 of plan.md (19, 20)
+
+This check waits for step 7 of plan.md, in which the user signs, notarizes and publishes the app.
+
+1. On a second Mac, download the disk image from the link in `README.md` and open the app.
+2. Expected: the app opens with no warning beyond the question of macOS about an app from the internet.
