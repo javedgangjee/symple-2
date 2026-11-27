@@ -83,6 +83,16 @@ Step 3 of plan.md, which packages the Mac app, creates `scripts/check-mac.mjs`.
 | PK5 | `codesign --verify --deep` on the app. | It ends with no error. |
 | PK6 | The tracked files. | No tracked file is under `release/`, and `.gitignore` names `/release/`. |
 
+### A6. One build in `make check` (23)
+
+Command: `make -n check`, which prints the commands of `make check` and runs none of them.
+
+Added on 2026-11-27 for finding 7 of review.md, which says that `make check` builds the app twice.
+
+| Case | Input | Expected result |
+| ---- | ----- | --------------- |
+| MK1 | The output of `make -n check`. | It holds no line `npm run build`, and one line `npm run e2e:mac`, which is the script that builds the app and then tests the Mac app. |
+
 ## Manual checks
 
 The user runs these on the development Mac, with the app from the disk image of check A5, which is the package.

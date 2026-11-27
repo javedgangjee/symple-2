@@ -90,7 +90,7 @@ With no signing values, the app is signed ad hoc. It opens on the Mac that built
 - `make start`, `make build`, `make test`, `make e2e` and `make lint` call the npm script of the same name.
 - `make format-check` calls `npm run format:check`, `make check-pictures` calls `npm run check:pictures` and `make check-release` calls `npm run check:release`.
 - `make test-mac` calls `npm run test:mac`, `make e2e-mac` calls `npm run e2e:mac` and `make mac` calls `npm run mac`.
-- `make check` runs lint, format-check, check-pictures, check-release, test, test-mac, e2e, build and e2e-mac in turn. It stops at the first one that fails.
+- `make check` runs lint, format-check, check-pictures, check-release, test, test-mac, e2e and e2e-mac in turn. It stops at the first one that fails. It builds the app once, in e2e-mac.
 - `make deploy` calls `npm run deploy`. It is not part of `make check`.
 - `make mac` is not part of `make check`, because it downloads Electron for both kinds of Mac and takes a few minutes.
 

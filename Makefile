@@ -51,7 +51,8 @@ e2e-mac:
 mac:
 	npm run mac
 
-# Runs every check in turn and stops at the first one that fails.
+# Runs every check in turn and stops at the first one that fails. It has no step for the build of
+# its own, because e2e-mac builds the app before it tests it.
 check:
 	$(MAKE) lint
 	$(MAKE) format-check
@@ -60,7 +61,6 @@ check:
 	$(MAKE) test
 	$(MAKE) test-mac
 	$(MAKE) e2e
-	$(MAKE) build
 	$(MAKE) e2e-mac
 
 # Builds the app and sends the build to Firebase Hosting, which serves it at https://symple-2.web.app.
