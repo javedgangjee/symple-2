@@ -1,0 +1,67 @@
+# The settings that electron-builder uses to make the Mac app and its disk image.
+#
+# Usage: npm run mac
+# The script builds the Angular app first, and then electron-builder packs the build into
+# release/Symple-<version>-universal.dmg. The script scripts/check-mac.mjs looks at the result.
+#
+# No signing value is kept in this file or anywhere else in the repo. See the part on signing below.
+
+# The name of the app is the field `productName` of package.json, which is Symple. Electron reads
+# the same field at run time, for its menu and for the name of its data folder.
+appId: com.symple-aac.symple
+
+directories:
+  output: release
+
+# The app holds only the build of the Angular app, the code of the main process and package.json.
+# The build is already bundled, so the app needs none of the packages in node_modules at run time.
+# electron-builder copies the production dependencies of package.json by default, and the last
+# pattern stops that. The unit tests of the Electron code stay out of the app too.
+files:
+  - dist/symple/browser/**
+  - electron/**
+  - '!electron/**/*.test.mjs'
+  - package.json
+  - '!node_modules{,/**/*}'
+
+# The app has no native packages, so there is nothing to rebuild for Electron.
+npmRebuild: false
+
+# The app does not update itself, and electron-builder never uploads the disk image. The user puts
+# it on a GitHub release by hand. Without this line electron-builder reads the GitHub repo from git
+# and writes a file for updates into the app.
+publish: null
+
+# A build that ends up with no signature fails, so a mistake in the signing values never makes an
+# unsigned app.
+forceCodeSigning: true
+
+mac:
+  # electron-builder turns the picture into the icon file of the Mac.
+  icon: electron/icon.png
+  # One disk image holds one app that runs on Apple silicon and on Intel Macs.
+  target:
+    - target: dmg
+      arch: universal
+  # How the app is signed depends on the environment, and the script `mac` in package.json passes
+  # the choice to electron-builder as the option `identity`.
+  #
+  # With no signing values, as on the development Mac, the identity is "-". The app is then signed
+  # ad hoc, which lets it open on the Mac that built it. It opens on another Mac only after the
+  # user allows it under System Settings, Privacy and Security.
+  #
+  # With APPLE_TEAM_ID set, the identity is that team id. electron-builder then signs with the
+  # Developer ID Application certificate of that team in the keychain, and fails when there is
+  # none. With APPLE_ID and APPLE_APP_SPECIFIC_PASSWORD set as well, it sends the app to Apple to
+  # be notarized after it is signed.
+  #
+  # The hardened runtime is on in both cases, because Apple notarizes only an app that has it. The
+  # entitlements that electron-builder gives by default let Electron run under it.
+  hardenedRuntime: true
+
+dmg:
+  # The app inside the disk image is signed and notarized. The image itself is not signed, which is
+  # the default of electron-builder, because signing it can upset the notarization.
+  sign: false
+  # The app does not update itself, so it needs no file of update information next to the image.
+  writeUpdateInfo: false

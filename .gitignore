@@ -59,3 +59,6 @@ Thumbs.db
 
 # The cache that a deploy to Firebase Hosting leaves
 /.firebase/
+
+# The Mac app and its disk image, which `npm run mac` makes
+/release/

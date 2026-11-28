@@ -21,7 +21,7 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 
 ## Packaging
 
-10. **Mac app.** Electron packages the build as a Mac app that can stay open all day. Covers: Platform, Stack, Operating Context. Status: planned.
+10. **Mac app.** Electron packages the build as a Mac app that can stay open all day. Covers: Platform, Stack, Operating Context. Status: in progress.
 11. **iPad app.** Capacitor packages the build as an iPad app with the iOS system voices. Covers: Platform, Stack, Speech output. Status: planned.
 
 ## Media

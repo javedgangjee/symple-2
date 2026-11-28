@@ -74,7 +74,8 @@
               "src/**/*.ts",
               "src/**/*.html",
               "e2e/**/*.ts",
-              "playwright.config.ts"
+              "playwright.config.ts",
+              "playwright.electron.config.ts"
             ]
           }
         }

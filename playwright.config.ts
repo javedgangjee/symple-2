@@ -12,6 +12,8 @@ const SIGNED_IN_STATE = 'e2e/.auth/caregiver.json';
 
 export default defineConfig({
   testDir: './e2e',
+  // The tests of the Mac app start Electron and run from `playwright.electron.config.ts`.
+  testIgnore: '**/electron/**',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 1 : 0,
