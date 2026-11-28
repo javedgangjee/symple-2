@@ -145,3 +145,47 @@ This check waits for step 7 of plan.md, in which the user signs, notarizes and p
 
 1. On a second Mac, download the disk image from the link in `README.md` and open the app.
 2. Expected: the app opens with no warning beyond the question of macOS about an app from the internet.
+
+## Results, 2026-11-27
+
+An earlier run on this day was interrupted and recorded nothing. This run started every automated check again on commit 4008c4a.
+
+### Automated checks
+
+| Check | Result | Summary |
+| ----- | ------ | ------- |
+| A1, which is the build, the lint and the format check | Pass | Each of the three commands ended with no errors, and the build wrote `dist/symple/browser/index.html`. |
+| A2, which is the tests of the web app | Pass | `npm test` passed 475 tests in 39 files, and `npm run e2e` passed 323 tests. The branch changes no file under `src/` and no test file of the web app. |
+| A3, which is the unit tests of the Electron code | Pass | `npm run test:mac` passed 12 tests, which are cases FL1 to FL9 on the mapping of an address to a file and cases DF1 to DF3 on the data folder. |
+| A4, which is the end to end tests of the Mac app | Pass | `npm run e2e:mac` passed 17 tests, which are cases MA1 to MA17. |
+| A5, which is the package | Pass | `npm run mac` wrote `release/Symple-0.1.0-universal.dmg`, and `node scripts/check-mac.mjs` passed cases PK1 to PK6. The step that builds the disk image took about ten minutes. |
+| A6, which is one build in `make check` | Pass | The output of `make -n check` holds no line `npm run build` and one line `npm run e2e:mac`, which is case MK1. |
+
+### Manual checks
+
+The user ran these from 2026-11-28, with the app from the disk image of this run.
+
+| Check | Result | Summary |
+| ----- | ------ | ------- |
+| H1, which opens the packaged app | Pass | The user reported that the sign in screen, the Dock icon, the home screen and the scan on Enter were as expected. |
+| H2, which tests that the sign in is kept | Pass | The user reported that the home screen appeared with no sign in screen after a quit and after a restart of the Mac. |
+| H3, which tests speech before any key press | Pass | The user reported a pass, so the Mac app spoke in `dwell` mode with no key press or click. What Chrome did is not recorded yet. |
+| H4, which speaks a long text | Pass | The user reported a pass, so the Mac app spoke a message of about 60 seconds to its end. The list of voices and what Chrome did are not recorded yet. |
+| H5, which runs with no network | Pass | The user reported that with Wi-Fi off the home screen appeared, the boards opened with their symbols, and a phrase was spoken. |
+| H6, which leaves the app open all day | Pass | The user reported a pass for the eight hours with a sleep and a wake, and for the second start that opens no second window. |
+| H7, which opens the signed download on a second Mac | Not run | The user reported a pass, but the check cannot have run as written. `README.md` says the Mac app has no public download yet, and `codesign` shows that the Symple in Applications is signed ad hoc with no team. The check waits for step 7 of plan.md, in which the user signs, notarizes and publishes the app. |
+
+### Requirements
+
+Every item of requirements.md has a passing check, apart from the four below.
+
+- Item 20, which is the download link on a GitHub release, has only check H7, which is the signed download and was not run. Plan.md says that step 7, which signs, notarizes and publishes, can be done after the merge.
+- Item 6, which says the feature adds no cloud service, has no check. The branch adds no cloud service to `package.json`.
+- Item 8, which says the patent check does not apply, has no check, because it states that nothing is generated.
+- Item 14, which says the Mac app is offered only as a download, has no check, because it states what is left out.
+
+Item 19, which is signing, passes only for the ad hoc build of case PK5. The Developer ID signing and the notarization of that item wait for check H7.
+
+### Verdict
+
+Every check that can run before step 7 of plan.md passes. The feature is not ready by the strict rule, because check H7, which is the signed download, has not run and item 20, which is the download link, has no passing check.
