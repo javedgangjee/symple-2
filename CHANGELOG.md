@@ -4,6 +4,24 @@ This file records what changed in Symple for a person who reads or runs the proj
 
 ## Unreleased
 
+### Added
+
+- Feature 10 adds the Mac app, which shows the same build as the web app in one Electron 45 window and loads its files from the disk at the address `app://symple/`.
+- Feature 10 adds `npm run mac`, which makes one universal disk image, `release/Symple-<version>-universal.dmg`, for Apple silicon and Intel Macs, and `npm run mac:start`, which starts the Mac app from the repo.
+- Feature 10 keeps the sign in of the Mac app in `~/Library/Application Support/Symple`, and a start from the repo keeps its own in `~/Library/Application Support/Symple Dev`.
+- Feature 10 lets only one copy of the Mac app run, quits the app when its window closes, and does not keep the Mac awake.
+- Feature 10 lets the Mac app speak before any key press or click, so the `dwell` mode speaks straight after a start.
+- Feature 10 opens the links "Source code" and "About Symple" in the default browser, and the window never loads an address outside `app://symple/`.
+- Feature 10 runs the page of the Mac app with context isolation and the sandbox on, with no Node access, and refuses every permission the page asks for.
+- Feature 10 loads the page again after a crash, at most 3 times in 60 seconds.
+- Feature 10 signs the Mac app ad hoc when the environment holds no signing values, and signs it with a Developer ID and notarizes it when `APPLE_TEAM_ID`, `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` are set. The Mac app has no public download yet.
+- Feature 10 adds unit tests of the Electron code with `npm run test:mac`, end to end tests of the Mac app with `npm run e2e:mac`, and `node scripts/check-mac.mjs`, which checks the package.
+- Feature 10 adds a Mac app section to `README.md`.
+
+### Changed
+
+- Feature 10 changes `make check`, which now runs the two test commands of the Mac app and builds the app once.
+
 ## 0.1.0 (2026-11-25)
 
 The first public release of Symple is the web app, with a link to the public repo and its licence.

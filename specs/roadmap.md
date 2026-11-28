@@ -17,11 +17,11 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 
 ## Release
 
-13. **Public release.** Symple is released to the public as the web app, with a link to the public repo and its licence. The user decided on 2026-11-25 that the release holds the web app and the repo only. The download link for the Mac app and the App Store submission for the iPad app wait for features 10 and 11. Covers: the release step added on 2026-11-16, Platform. Status: done.
+13. **Public release.** Symple is released to the public as the web app, with a link to the public repo and its licence. The user decided on 2026-11-25 that the release holds the web app and the repo only. The download link for the Mac app waits for step 7 of the plan.md of feature 10, and the App Store submission for the iPad app waits for feature 11. Covers: the release step added on 2026-11-16, Platform. Status: done.
 
 ## Packaging
 
-10. **Mac app.** Electron packages the build as a Mac app that can stay open all day. Covers: Platform, Stack, Operating Context. Status: in progress.
+10. **Mac app.** Electron packages the build as a Mac app that can stay open all day. The Mac app is offered only as a download and does not go to the Mac App Store. Its public download waits for step 7 of its plan.md, in which the user signs, notarizes and publishes the app. Covers: Platform, Stack, Operating Context. Status: done.
 11. **iPad app.** Capacitor packages the build as an iPad app with the iOS system voices. Covers: Platform, Stack, Speech output. Status: planned.
 
 ## Media
@@ -48,16 +48,10 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 
 Each question must be answered in the plan of the feature it names.
 
-- Feature 10: whether Chrome cuts a voice that runs on a server off after about 15 seconds, which would cut a long message short. Check M7 of the validation.md of feature 5 passed, but nobody wrote down whether the long text was spoken to its end. Check H5 of the validation.md of feature 8, which speaks a long text with a Google voice and with a voice of the Mac, passed on 2026-11-23, but again nobody wrote down whether the text was cut off.
-- Feature 10: how Electron loads the build. `src/index.html` uses a base href of `/`, so the app may not load from disk as it is. The plan must also test that the font loads in the packaged Mac app.
-- Feature 10: whether the symbol images load in the packaged Mac app. Their addresses are relative, such as `symbols/help.svg`.
-- Feature 10: whether Firebase Auth keeps the sign in inside Electron.
-- Feature 10: whether Chrome stays silent in `dwell` mode until the first key press or click after a load, and whether Electron lifts that. Check M3 of the validation.md of feature 5 passed, but nobody wrote down what Chrome did before the first click.
 - Feature 11: how switches reach the app on iPad.
 - Feature 11: whether Firebase Auth keeps the sign in inside Capacitor.
 - Feature 11: whether the iPad app works in portrait. Features before it are built and tested in landscape only.
 - Feature 11: the end to end tests run in Chromium only until then. The plan must add WebKit.
-- Feature 10: whether the Mac app also goes to the Mac App Store, or is offered only as a download. This question moved from feature 13 on 2026-11-25, when the release became the web app and the repo only.
 - Feature 14: what the web version shows for photos, because a browser cannot read the device's photo library and no streaming service covers photos.
 - Feature 17: when the timed games are added, and how slow they run.
 - Feature 18: where the Twilio keys are kept and how incoming texts reach the app. The two candidates are Firebase functions with Firestore, and Twilio Conversations.
@@ -178,6 +172,16 @@ Each question must be answered in the plan of the feature it names.
 - Feature 7: word suggestions are built after the media feature, which is feature 14. The user moved the feature on 2026-11-25, so the Mac app of feature 10 is the next feature to plan.
 - Feature 13: the feature was merged, pushed and made public on 2026-11-25, during its validate run, because check H3 of its validation.md, which looks at the public repo, needs the public repo.
 
+## Decisions made from 2026-11-26 to 2026-11-28, on feature 10
+
+- Feature 10: the Mac app serves the build from its own address `app://symple/`, so the base href `/` works as it is. The font and the symbol images load, and Firebase Auth keeps the sign in after a quit and after a restart of the Mac. These answer three open questions of the roadmap.
+- Feature 10: the Mac app does not keep the Mac or its display awake. The user decided this on 2026-11-26, and the caregiver sets the sleep times in the settings of the Mac.
+- Feature 10: the Mac app is offered only as a download, as one universal disk image on a GitHub release. It does not go to the Mac App Store.
+- Feature 10: only one copy runs, closing the window quits the app, and the app does not update itself or start at login.
+- Feature 10: the Mac app speaks in `dwell` mode with no key press or click after a start, and it spoke a message of about 60 seconds to its end. Checks H3 and H4 of its validation.md, which try speech before any key press and a long text, passed on 2026-11-28.
+- Feature 10: findings 1, 2, 3 and 7 of its review were fixed on 2026-11-27. Findings 4, 5 and 6, which are all low, were left as they are.
+- Feature 10: the feature was merged on 2026-11-28 with step 7 of its plan.md not done. The plan allows that. Until the user signs, notarizes and publishes the app, the Mac app has no public download.
+
 ## Skipped checks
 
 Each line is a check that was skipped during validation, with the requirement that has no passing check until it is run. A check is removed from this list when it is run and passes.
@@ -195,6 +199,10 @@ Each line is a check that was skipped during validation, with the requirement th
 - Feature 13, on 2026-11-25: check A5 of its validation.md, the end to end tests, had no clean full run. Case K31 of feature 4, which checks that no round cursor is drawn outside `cursor` mode, stopped at the sign in screen and passed when run again. This is the lost sign in that the decisions of feature 4 record.
 - Feature 13, on 2026-11-25: items 6, 7 and 10 of its requirements have no check. They say that the patent check does not apply, which features the release holds, and that the question for the patent attorney stays open for feature 7.
 - Feature 13, on 2026-11-25: nobody has yet seen `https://symple-aac.com` answer. Firebase had accepted the proof of ownership and was still waiting to see the A record when the run ended.
+- Feature 10, not run on 2026-11-28: check H7 of its validation.md, which downloads the signed disk image on a second Mac. It waits for step 7 of its plan.md, in which the user signs, notarizes and publishes the app. Item 20 of its requirements, the download link on a GitHub release, has no passing check until then, and item 19, the signing, has a passing check only for the ad hoc build.
+- Feature 10, on 2026-11-28: nobody wrote down what Chrome did in checks H3 and H4 of its validation.md. Two questions about the web app stay open: whether Chrome stays silent in `dwell` mode until the first key press or click after a load, and whether Chrome cuts a Google voice off on a message of about 60 seconds. Nobody wrote down either whether the Mac app lists any Google voice.
+- Feature 10, on 2026-11-28: items 6, 8 and 14 of its requirements have no check. They say that the feature adds no cloud service, that the patent check does not apply, and that the Mac app does not go to the Mac App Store.
+- Feature 10, on 2026-11-28: findings 4, 5 and 6 of its review are kept and not fixed. Finding 4 says the package check reads the first `Symple.app` it finds in `release/`. Finding 5 says case MA7, which checks that Tab and Enter reach the page, stores the `step` mode in the data folder that the cases share. Finding 6 says case MA11, which checks that a second copy ends, waits with no time limit.
 
 ## Not on the roadmap
 
