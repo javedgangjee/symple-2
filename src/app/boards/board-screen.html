@@ -19,16 +19,19 @@
     >
       @if (stage(); as shown) {
         @if (shown.kind === 'video') {
-          <!-- The video has no captions, because it is the user's own file. -->
+          <!-- The video has no captions, because it is the user's own file. A video that cannot -->
+          <!-- be played sends the screen back to the Video board. -->
           <video
             #video
             autoplay
             playsinline
             [src]="shown.url"
             [attr.aria-label]="shown.label"
+            (error)="onStageError()"
           ></video>
         } @else {
-          <img [src]="shown.url" [alt]="shown.label" draggable="false" />
+          <!-- A photo that cannot be shown sends the screen back to the Photos board. -->
+          <img [src]="shown.url" [alt]="shown.label" draggable="false" (error)="onStageError()" />
         }
       }
     </div>

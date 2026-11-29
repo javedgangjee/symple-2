@@ -101,7 +101,9 @@ export function pickDevice(devices: readonly SpotifyDevice[]): SpotifyDevice | n
  *
  * A call that plays, pauses or skips rejects when it fails, so the player opens the home screen.
  * When it failed because the device has gone, the source then knows of no device, and `list`
- * gives nothing until a device is found again.
+ * gives nothing until a device is found again. Such a call fails only for a fault of Spotify, of
+ * the sign in or of the device. A song that Spotify cannot play is no such fault: `list` leaves
+ * out the songs that cannot be played, and Spotify skips one by itself.
  */
 @Injectable({ providedIn: 'root' })
 export class SpotifyMediaSource implements MediaSource {

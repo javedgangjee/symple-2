@@ -996,6 +996,8 @@ describe('BoardScreen with the media boards', () => {
   let fixture: ComponentFixture<BoardScreen>;
   let element: HTMLElement;
   let source: FakeMediaSource;
+  /** The stand-in for the service that goes back one screen. */
+  const back = { back: vi.fn(() => Promise.resolve(true)) };
 
   /** Draws a board of the built-in set, in `step` mode, with the fake media source. */
   async function drawBoard(id: string): Promise<void> {
@@ -1007,6 +1009,7 @@ describe('BoardScreen with the media boards', () => {
         ]),
         { provide: VOICE_SOURCE, useValue: new FakeVoiceSource() },
         { provide: MEDIA_SOURCES, useValue: source },
+        { provide: Back, useValue: back },
       ],
     });
     TestBed.inject(ScanSettings).set({ selectionMode: 'step' });
@@ -1034,8 +1037,12 @@ describe('BoardScreen with the media boards', () => {
     return document.activeElement?.getAttribute('aria-label') ?? null;
   }
 
+  /** What the status line tells screen readers. */
+  const status = () => element.querySelector('[role="status"]')?.textContent?.trim();
+
   beforeEach(() => {
     localStorage.clear();
+    back.back.mockClear();
     source = new FakeMediaSource();
   });
 
@@ -1068,6 +1075,33 @@ describe('BoardScreen with the media boards', () => {
   it('BS2 of feature 14: in the Mac app the third column holds Music, Photos and Video', async () => {
     await drawBoard('home');
     expect(cellNames()[2]).toEqual(['Music', 'Photos', 'Video']);
+  });
+
+  it('F2g: a video that cannot be played goes back to the Video board and says why', async () => {
+    await drawBoard('video-player');
+    const videoElement = element.querySelector('.stage video');
+    expect(videoElement?.getAttribute('aria-label')).toBe('Video 1');
+    videoElement?.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+    expect(back.back).toHaveBeenCalledTimes(1);
+    expect(status()).toBe('Video 1 cannot be played');
+    // The video is left out when the Video board lists the videos again.
+    const player = TestBed.inject(MediaPlayer);
+    await player.check('video');
+    expect(player.items('video').map((item) => item.label)).toEqual(['Video 2']);
+  });
+
+  it('F2h: a photo that cannot be shown goes back to the Photos board and says why', async () => {
+    await drawBoard('photo-viewer');
+    const image = element.querySelector('.stage img');
+    expect(image?.getAttribute('alt')).toBe('Photo 1');
+    image?.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+    expect(back.back).toHaveBeenCalledTimes(1);
+    expect(status()).toBe('Photo 1 cannot be shown');
+    const player = TestBed.inject(MediaPlayer);
+    await player.check('photos');
+    expect(player.items('photos').map((item) => item.label)).not.toContain('Photo 1');
   });
 
   it('BS3 of feature 14: the media group of the Photos board holds Photo 1 to Photo 6', async () => {

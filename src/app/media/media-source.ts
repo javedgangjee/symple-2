@@ -44,6 +44,12 @@ export interface MediaSource {
    * Plays the song at an index of a list from its start. The next song of the list follows
    * when it ends. The promise rejects when the source can no longer play, for example because
    * its device has gone. The same holds for the four calls below.
+   *
+   * A song that cannot be played, such as a file that the Mac app cannot decode, is a fault of
+   * that one song and not of the source, so the promise does not reject for it. The source skips
+   * the song and plays the next one of the list that can be played, or stops with no song
+   * marked as playing when none is left. The user stays on the board, and a later list may leave
+   * the song out.
    */
   play(items: readonly MediaItem[], index: number): Promise<void>;
 

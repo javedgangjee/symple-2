@@ -253,8 +253,20 @@ export class BoardScreen {
     { equal: sameScanned },
   );
 
-  /** The photo or the video that an overlay board shows, or null on any other board. */
+  /**
+   * Whether the photo or the video on show could not be drawn, so the stage shows nothing while
+   * the screen goes back. It is cleared when another board opens.
+   */
+  private readonly stageFailed = signal(false);
+
+  /**
+   * The photo or the video that an overlay board shows, or null on any other board and after the
+   * photo or the video failed.
+   */
   protected readonly stage = computed(() => {
+    if (this.stageFailed()) {
+      return null;
+    }
     const kind = this.mediaKind();
     const item = this.board()?.overlay && kind ? this.player.viewed(kind) : null;
     return item?.url && kind ? { kind, label: item.label, url: item.url } : null;
@@ -770,6 +782,26 @@ export class BoardScreen {
     this.dwell.leave(STAGE);
   }
 
+  /**
+   * The photo or the video on show cannot be drawn, for example because the Mac app cannot decode
+   * it. The screen goes back to the Photos or the Video board, as Exit does, and tells screen
+   * readers why. The item is left out when that board lists its items again, so it is not offered
+   * again until the app starts again.
+   */
+  protected onStageError(): void {
+    const shown = this.stage();
+    const kind = this.mediaKind();
+    const item = kind && this.player.viewed(kind);
+    if (!shown || !kind || !item) {
+      // The stage is already empty, so the screen is going back from an earlier fault.
+      return;
+    }
+    this.player.drop(kind, item);
+    this.stageFailed.set(true);
+    this.goBack();
+    this.tell(`${shown.label} ${shown.kind === 'video' ? 'cannot be played' : 'cannot be shown'}`);
+  }
+
   private showTiles(): void {
     if (this.isOverlay() && !this.tilesShown()) {
       this.tilesShown.set(true);
@@ -808,7 +840,10 @@ export class BoardScreen {
     // starts the scan and picks nothing, as on every board, and that shows the tiles.
     effect(() => {
       this.id();
-      untracked(() => this.tilesShown.set(false));
+      untracked(() => {
+        this.tilesShown.set(false);
+        this.stageFailed.set(false);
+      });
     });
     // A scan that still runs from the board before, which the scan has not been given this
     // board for yet, shows nothing.

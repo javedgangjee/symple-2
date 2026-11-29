@@ -111,6 +111,19 @@ describe('MediaPlayer', () => {
     expect(router.url).toBe('/');
   });
 
+  it('F2f: a video that cannot be played is left out of the later lists, and home does not open', async () => {
+    await router.navigateByUrl('/board/video-player');
+    await player.refresh();
+    const [first, second] = source.items.video;
+    player.drop('video', first);
+    expect(router.url).toBe('/board/video-player');
+    await player.check('video');
+    expect(player.items('video')).toEqual([second]);
+    expect(player.ready('video')).toBe(true);
+    // The other kinds keep every item.
+    expect(player.items('music')).toHaveLength(8);
+  });
+
   it('MP9: the song that the source says now plays is the item that plays', async () => {
     await player.refresh();
     source.nowPlays('song-5');

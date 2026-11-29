@@ -32,6 +32,8 @@ function sameItems(a: readonly MediaItem[], b: readonly MediaItem[]): boolean {
  * show, and the song that plays. The screens call it, and it calls the media source of the kind.
  * A kind is ready when its list holds an item. A call that fails because the source has gone
  * empties the list of the kind and opens the home screen, where the cell of the kind is hidden.
+ * A song that cannot be played is no such fault, because the source skips it itself. A photo or
+ * a video that cannot be shown is dropped, and is left out of every later list.
  */
 @Injectable({ providedIn: 'root' })
 export class MediaPlayer {
@@ -44,6 +46,13 @@ export class MediaPlayer {
 
   /** Counts the times each kind was listed, so an answer that comes late is dropped. */
   private readonly asked: Record<MediaKind, number> = { music: 0, photos: 0, video: 0 };
+
+  /** The ids of the items of each kind that could not be shown since the app started. */
+  private readonly dropped: Readonly<Record<MediaKind, Set<string>>> = {
+    music: new Set(),
+    photos: new Set(),
+    video: new Set(),
+  };
 
   /** The song that plays with its place in the music list, or null when none of the list plays. */
   private readonly song = computed(() => {
@@ -162,6 +171,16 @@ export class MediaPlayer {
     this.sources.source('music')?.quiet(on);
   }
 
+  /**
+   * Leaves an item out of every later list of its kind until the app starts again, because it
+   * cannot be shown, such as a video that the Mac app cannot decode. The list on show keeps it,
+   * so the photo or the video on show does not change under the user. The board of the kind
+   * lists its items again when it opens, and then the item is gone.
+   */
+  drop(kind: MediaKind, item: MediaItem): void {
+    this.dropped[kind].add(item.id);
+  }
+
   /** Lists every kind again. The home screen asks for this each time it opens. */
   async refresh(): Promise<void> {
     await Promise.all(MEDIA_KINDS.map((kind) => this.check(kind)));
@@ -172,7 +191,10 @@ export class MediaPlayer {
     const ask = ++this.asked[kind];
     const items = (await this.sources.source(kind)?.list(kind)) ?? [];
     if (ask === this.asked[kind]) {
-      this.keep(kind, items);
+      this.keep(
+        kind,
+        items.filter((item) => !this.dropped[kind].has(item.id)),
+      );
     }
     return this.ready(kind);
   }

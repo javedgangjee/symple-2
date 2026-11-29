@@ -1,6 +1,6 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -13,6 +13,7 @@ import {
   focusedName,
   forStorage,
   pressTo,
+  statusRegion,
   writeStored,
   type StoredSettings,
 } from '../support/boards';
@@ -28,13 +29,14 @@ import {
   startArguments,
   test,
   type MacApp,
+  type MediaFolders,
   type Start,
 } from './mac-app';
 
 // The cases of check A4 of specs/features/10-mac-app/validation.md, which is the end to end
 // tests of the Mac app, and the cases MA18 to MA32 of check A5 of
-// specs/features/14-music-photos-video/validation.md, which is the media in the Mac app. Each
-// test starts its own copy of the Mac app.
+// specs/features/14-music-photos-video/validation.md, which is the media in the Mac app, and the
+// cases F2i and F2j of check A7 of the same file. Each test starts its own copy of the Mac app.
 
 const HOME_CELLS = ['My boards', 'Needs', 'Quick phrases', 'Keyboards'];
 const REPO_ADDRESS = 'https://github.com/javedgangjee/symple-2';
@@ -730,6 +732,89 @@ test('MA28: with an empty Music folder home shows no cell Music and the settings
   }
 });
 
+// F2i and F2j cover finding 2 of specs/features/14-music-photos-video/review.md, which is a song
+// or a video that the Mac app cannot decode. Each gets a Music folder and a Movies folder of its
+// own, made in the temporary folder of the Mac, so the made-up folders keep exactly their eight
+// songs and two videos. Each folder holds one file that is text under the ending of a song or a
+// video, which Chromium cannot decode, and one good file copied from the made-up folders.
+
+/** Makes a Music folder and a Movies folder that each hold one file that cannot be decoded. */
+async function faultyMedia(): Promise<{ media: MediaFolders; remove: () => Promise<void> }> {
+  const root = await mkdtemp(join(tmpdir(), 'symple-faulty-media-'));
+  const music = join(root, 'Music');
+  const movies = join(root, 'Movies');
+  await mkdir(music);
+  await mkdir(movies);
+  await writeFile(join(music, 'Broken song.m4a'), 'This is text and not a song.');
+  await copyFile(join(SAMPLE_MEDIA.music, 'Song 1.m4a'), join(music, 'Song 1.m4a'));
+  await writeFile(join(movies, 'Broken video.mp4'), 'This is text and not a video.');
+  await copyFile(join(SAMPLE_MEDIA.movies, 'Video 1.mp4'), join(movies, 'Video 1.mp4'));
+  return {
+    media: { music, pictures: SAMPLE_MEDIA.pictures, movies },
+    remove: () => rm(root, { recursive: true, force: true }),
+  };
+}
+
+/** Starts the signed in Mac app on the folders with the faulty files, in `step` mode. */
+async function startWithFaultyMedia(
+  start: Start,
+  signedInFolder: string,
+  media: MediaFolders,
+): Promise<Page> {
+  const { page } = await start(signedInFolder, 'canned', media);
+  await expect(title(page)).toHaveText('Home');
+  await page.evaluate(
+    writeStored,
+    forStorage({ selectionMode: 'step', theme: 'blue', postClickDelay: 0 }),
+  );
+  await page.reload();
+  await expect(cell(page, 'Music')).toBeVisible();
+  return page;
+}
+
+test('F2i: a pick on a song that cannot be decoded plays the next song, stays on the board, and the song is left out after', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { media, remove } = await faultyMedia();
+  try {
+    const page = await startWithFaultyMedia(start, signedInFolder, media);
+    await pressTo(page, 'Music', 'Music');
+    await expect.poll(async () => (await cellsByGroup(page))[1]).toEqual(['Broken song', 'Song 1']);
+    await cell(page, 'Broken song').click();
+    await expect.poll(async () => (await songState(page)).file).toBe('Song 1.m4a');
+    await expectSongMovesOn(page);
+    await expect(title(page)).toHaveText('Music');
+    await expect(cell(page, 'Song 1')).toHaveAttribute('aria-current', 'true');
+
+    await pressTo(page, 'Back', 'Home');
+    await pressTo(page, 'Music', 'Music');
+    await expect.poll(async () => (await cellsByGroup(page))[1]).toEqual(['Song 1']);
+  } finally {
+    await remove();
+  }
+});
+
+test('F2j: a video that cannot be decoded goes back to the Video board, says why, and is left out', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { media, remove } = await faultyMedia();
+  try {
+    const page = await startWithFaultyMedia(start, signedInFolder, media);
+    await pressTo(page, 'Video', 'Video');
+    await cell(page, 'Broken video').click();
+    // The video player has gone and the Video board is on show again.
+    await expect(video(page)).toHaveCount(0);
+    await expect(title(page)).toHaveText('Video');
+    await expect(statusRegion(page)).toHaveText('Broken video cannot be played');
+    await expect(cell(page, 'Broken video')).toHaveCount(0);
+    await expect(cell(page, 'Video 1')).toBeVisible();
+  } finally {
+    await remove();
+  }
+});
+
 // MA29 to MA32 sign in to the canned Spotify of e2e/support/spotify.ts. Each starts on a fresh
 // data folder and signs in to Symple first, so no sign in to Spotify and no setting Music from
 // stays behind for the other tests, which share one signed in folder.
@@ -750,10 +835,20 @@ async function openMusicSettings(page: Page): Promise<void> {
   await expect(musicPane(page)).toBeVisible();
 }
 
-/** Closes the settings panel with Done. */
+/**
+ * Closes the settings panel with Done. The dialog tells of its close a moment after it has
+ * closed, and the panel then marks itself closed once more. A shortcut pressed before that would
+ * be undone by it, which no person is fast enough to do, so the helper waits for two frames.
+ */
 async function closeSettings(page: Page): Promise<void> {
   await panel(page).getByRole('button', { name: 'Done', exact: true }).click();
   await expect(panel(page)).not.toHaveAttribute('open');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
 }
 
 /** A copy of the Mac app with the made-up folders and the canned Spotify, and the state of its sign in. */

@@ -67,10 +67,16 @@ function readItems(value: unknown): MediaItem[] {
   }));
 }
 
-/** Tells whether a failed play was cut short by a later pick, which is no fault of the file. */
+/** Tells whether a failed play was cut short by a later pick or a pause, which is no fault of the file. */
 function wasCutShort(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
 }
+
+/**
+ * How a try to play a song ended: the song plays, the file cannot be played, or a later pick or
+ * a pause cut the try short.
+ */
+type Outcome = 'plays' | 'fault' | 'overtaken';
 
 /**
  * The media source of the Mac app. It reads the songs, the photos and the videos of the folders
@@ -81,6 +87,11 @@ function wasCutShort(error: unknown): boolean {
  * The source plays a song through one audio element, and the next song of the list follows when
  * it ends. It pauses the song while Symple speaks a phrase and goes on with it after, unless the
  * user paused it.
+ *
+ * A song whose file cannot be played, because it has gone or because the Mac app cannot decode
+ * it, is a fault of that one file and not of the source. The source skips it and plays the next
+ * song of the list that can be played, and its calls do not reject. The song is left out of every
+ * later list until the app starts again, so it is not offered again and again.
  */
 @Injectable({ providedIn: 'root' })
 export class FolderMediaSource implements MediaSource {
@@ -98,15 +109,33 @@ export class FolderMediaSource implements MediaSource {
   /** Whether the song was paused for a phrase, so it goes on when the phrase ends. */
   private heldForPhrase = false;
 
+  /** The ids of the songs that could not be played since the app started. */
+  private readonly failed = new Set<string>();
+
+  /** Counts the tries to play, so a try that a later one has overtaken changes nothing. */
+  private tries = 0;
+
+  /**
+   * Ends the try to play that waits now as a fault of the file, or null when no try waits. The
+   * element fires `error` when it cannot load or decode the file, and the play may then never
+   * settle, so the event ends the try.
+   */
+  private loadFailed: (() => void) | null = null;
+
   constructor() {
     this.audio.addEventListener('ended', () => void this.afterEnd());
+    this.audio.addEventListener('error', () => this.afterError());
   }
 
-  /** Asks the Mac app for the items of a kind. A fault of any sort gives an empty list. */
+  /**
+   * Asks the Mac app for the items of a kind. A fault of any sort gives an empty list. The songs
+   * that could not be played are left out.
+   */
   async list(kind: MediaKind): Promise<readonly MediaItem[]> {
     try {
       const answer = await fetch(`/media/${kind}/list`, { cache: 'no-store' });
-      return answer.ok ? readItems(await answer.json()) : [];
+      const items = answer.ok ? readItems(await answer.json()) : [];
+      return kind === 'music' ? items.filter((item) => !this.failed.has(item.id)) : items;
     } catch {
       return [];
     }
@@ -114,7 +143,7 @@ export class FolderMediaSource implements MediaSource {
 
   async play(items: readonly MediaItem[], index: number): Promise<void> {
     this.queue = items;
-    await this.start(index);
+    await this.playFrom(index, 1);
   }
 
   async pause(): Promise<void> {
@@ -129,19 +158,19 @@ export class FolderMediaSource implements MediaSource {
       return;
     }
     this.heldForPhrase = false;
-    await this.audio.play();
-    this.markPaused(false);
+    await this.goOn();
   }
 
   async next(): Promise<void> {
     if (this.index + 1 < this.queue.length) {
-      await this.start(this.index + 1);
+      await this.playFrom(this.index + 1, 1);
     }
   }
 
+  /** Plays the song before. A song before it that cannot be played is skipped, going back. */
   async previous(): Promise<void> {
     if (this.index > 0) {
-      await this.start(this.index - 1);
+      await this.playFrom(this.index - 1, -1);
     }
   }
 
@@ -162,34 +191,92 @@ export class FolderMediaSource implements MediaSource {
       this.audio.pause();
     } else if (!on && this.heldForPhrase) {
       this.heldForPhrase = false;
-      // A song that cannot go on stays paused, and Play or pause can try it again.
-      this.audio.play().catch(() => this.markPaused(true));
+      void this.goOn();
     }
   }
 
   /**
-   * Plays the song at a place of the list from its start. A song picked while a phrase is
-   * spoken starts at once, because the user asked for it. The promise rejects when the file
-   * cannot be played, for example because it has gone from the folder.
+   * Plays the first song from a place of the list that can be played, going one way through the
+   * list. Each song that cannot be played is skipped. When none is left, the music stops and no
+   * song is marked as playing. A song picked while a phrase is spoken starts at once, because the
+   * user asked for it.
    */
-  private async start(index: number): Promise<void> {
-    const song = this.queue.at(index);
-    if (!song?.url) {
-      throw new Error('The song has no file.');
-    }
-    this.index = index;
-    this.heldForPhrase = false;
-    this.audio.src = song.url;
-    this.current.set({ id: song.id, paused: false });
-    try {
-      await this.audio.play();
-    } catch (error) {
-      if (wasCutShort(error)) {
+  private async playFrom(start: number, step: 1 | -1): Promise<void> {
+    for (let place = start; place >= 0 && place < this.queue.length; place += step) {
+      const outcome = await this.start(place);
+      if (outcome !== 'fault') {
         return;
       }
-      this.current.set(null);
-      throw error;
     }
+    this.stop();
+  }
+
+  /** Tries to play the song at a place of the list from its start, and says how the try ended. */
+  private async start(index: number): Promise<Outcome> {
+    const song = this.queue.at(index);
+    const attempt = ++this.tries;
+    this.index = index;
+    this.heldForPhrase = false;
+    if (!song?.url) {
+      if (song) {
+        this.failed.add(song.id);
+      }
+      return 'fault';
+    }
+    this.audio.src = song.url;
+    this.current.set({ id: song.id, paused: false });
+    const outcome = await this.tryPlay();
+    if (attempt !== this.tries) {
+      return 'overtaken';
+    }
+    if (outcome === 'fault') {
+      this.failed.add(song.id);
+    }
+    return outcome;
+  }
+
+  /**
+   * Goes on with the song where it is, after a pause by the user or for a phrase. A song that
+   * cannot go on is skipped, and the next song of the list follows.
+   */
+  private async goOn(): Promise<void> {
+    const attempt = this.tries;
+    const song = this.queue.at(this.index);
+    const outcome = await this.tryPlay();
+    if (attempt !== this.tries || outcome === 'overtaken') {
+      return;
+    }
+    if (outcome === 'plays') {
+      this.markPaused(false);
+      return;
+    }
+    if (song) {
+      this.failed.add(song.id);
+    }
+    await this.follow(this.index + 1);
+  }
+
+  /**
+   * Starts the element and says how the play ended. A play that rejects for any reason but a
+   * later pick or a pause is a fault of the file, and so is the event `error` while the play
+   * waits.
+   */
+  private tryPlay(): Promise<Outcome> {
+    let failLoad = (): void => undefined;
+    const loadFails = new Promise<Outcome>((resolve) => {
+      failLoad = () => resolve('fault');
+    });
+    this.loadFailed = failLoad;
+    const played = this.audio.play().then(
+      (): Outcome => 'plays',
+      (error: unknown): Outcome => (wasCutShort(error) ? 'overtaken' : 'fault'),
+    );
+    return Promise.race([played, loadFails]).finally(() => {
+      // A later try has its own call, which must stay.
+      if (this.loadFailed === failLoad) {
+        this.loadFailed = null;
+      }
+    });
   }
 
   /** A song has ended. The next song of the list follows, and after the last one the music stops. */
@@ -198,16 +285,40 @@ export class FolderMediaSource implements MediaSource {
       this.markPaused(true);
       return;
     }
-    try {
-      await this.start(this.index + 1);
-      if (this.speaking) {
-        // A phrase began as the song ended, so the next song waits for it.
-        this.quiet(true);
-      }
-    } catch {
-      // The next song cannot be played. The music stops, and the user can pick another song.
-      this.markPaused(true);
+    await this.follow(this.index + 1);
+  }
+
+  /**
+   * The element could not load or decode the file. While a play waits, that play ends as a fault
+   * and its caller skips the song. A song that fails part way is skipped here, and the next song
+   * of the list that can be played follows.
+   */
+  private afterError(): void {
+    if (this.loadFailed) {
+      this.loadFailed();
+      return;
     }
+    const song = this.current() && this.queue.at(this.index);
+    if (song) {
+      this.failed.add(song.id);
+      void this.follow(this.index + 1);
+    }
+  }
+
+  /** Plays the next song that can be played from a place of the list, after a song that ended or failed. */
+  private async follow(start: number): Promise<void> {
+    await this.playFrom(start, 1);
+    if (this.speaking) {
+      // A phrase began as the song ended, so the next song waits for it.
+      this.quiet(true);
+    }
+  }
+
+  /** No song of the list can be played. The music stops and no song is marked as playing. */
+  private stop(): void {
+    this.heldForPhrase = false;
+    this.audio.pause();
+    this.current.set(null);
   }
 
   private markPaused(paused: boolean): void {
