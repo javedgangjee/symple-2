@@ -124,6 +124,17 @@ describe('MediaPlayer', () => {
     expect(player.items('music')).toHaveLength(8);
   });
 
+  it('F4a: a pause of the music that fails does not keep a picked video from opening', async () => {
+    await router.navigateByUrl('/board/video');
+    await player.refresh();
+    await player.pick('music', song(2));
+    source.fails = true;
+    await player.pick('video', source.items.video[1]);
+    expect(player.viewed('video')?.label).toBe('Video 2');
+    expect(router.url).toBe('/board/video');
+    expect(player.ready('music')).toBe(true);
+  });
+
   it('MP9: the song that the source says now plays is the item that plays', async () => {
     await player.refresh();
     source.nowPlays('song-5');

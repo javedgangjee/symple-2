@@ -133,7 +133,12 @@ export class MediaPlayer {
     }
     this.shown.update((shown) => ({ ...shown, [kind]: index }));
     if (kind === 'video' && this.playing() && !this.paused()) {
-      await this.call('music', (source) => source.pause());
+      // The video source did not fail, so a pause that fails must not send the user home in
+      // place of the video. The music source is asked again the next time the home screen opens.
+      await this.sources
+        .source('music')
+        ?.pause()
+        .catch(() => undefined);
     }
   }
 
