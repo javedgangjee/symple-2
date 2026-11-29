@@ -119,7 +119,7 @@ test('MA7: Tab and Enter reach the page as switch keys', async ({ start, signedI
 
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
-  await expect.poll(() => focusedName(page)).toBe('Column 2 of 2');
+  await expect.poll(() => focusedName(page)).toBe('Column 2 of 3');
   await page.keyboard.press('Enter');
   await expect.poll(() => focusedName(page)).toBe('Quick phrases');
   await page.keyboard.press('Enter');

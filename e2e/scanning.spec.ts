@@ -62,6 +62,8 @@ function readBoards(): BoardEntry[] {
 const ALL_BOARDS = readBoards();
 
 const HOME_CELLS = ['My boards', 'Needs', 'Quick phrases', 'Keyboards'];
+/** The boards of feature 14, which show music, photos and video from a media source. */
+const MEDIA_BOARDS = ['music', 'photos', 'photo-viewer', 'video', 'video-player'];
 const DWELL_TIME = 1000;
 const NOTHING = { groups: [], cells: [] };
 
@@ -164,9 +166,14 @@ test('K3: single switch scanning reaches each of the thirty five cells of the QW
   await expect(cells(page).nth(1)).toHaveText('hi');
 });
 
-test('K4: single switch scanning reaches a cell on every other board', async ({ open }) => {
+test('K4: single switch scanning reaches a cell on every other board but the media boards', async ({
+  open,
+}) => {
   test.slow();
-  const others = ALL_BOARDS.filter((board) => !['home', 'needs', 'keyboard'].includes(board.id));
+  // The web app has no media source yet, so the media boards hold no item to scan. The end to
+  // end tests of the Mac app will cover them.
+  const left = ['home', 'needs', 'keyboard', ...MEDIA_BOARDS];
+  const others = ALL_BOARDS.filter((board) => !left.includes(board.id));
   expect(others.length).toBeGreaterThan(0);
   for (const board of others) {
     const page = await open(board.id, board.title);
@@ -315,16 +322,16 @@ test('K10: the keyboard focus follows the highlight, and nothing holds it at res
 }) => {
   const page = await open('home', 'Home');
   await switchKey(page, 'Enter');
-  expect(await focusedName(page)).toBe('Column 1 of 2');
+  expect(await focusedName(page)).toBe('Column 1 of 3');
   await pass(page, SCAN_TIME);
-  expect(await focusedName(page)).toBe('Column 2 of 2');
+  expect(await focusedName(page)).toBe('Column 2 of 3');
   await switchKey(page, 'Enter');
   expect(await focusedName(page)).toBe('Quick phrases');
   await pass(page, SCAN_TIME);
   expect(await focusedName(page)).toBe('Keyboards');
   // The cells are scanned twice and the scan returns to the groups.
   await pass(page, 3 * SCAN_TIME);
-  expect(await focusedName(page)).toBe('Column 2 of 2');
+  expect(await focusedName(page)).toBe('Column 2 of 3');
   // The groups are scanned twice and the scan goes to rest.
   await pass(page, 4 * SCAN_TIME);
   await expect(grid(page)).toHaveAttribute('data-state', 'rest');
@@ -362,9 +369,9 @@ test('K11: a pointer press on a cell presses it and sends the scan to rest', asy
 test('K12: in step mode Tab moves, Enter picks and nothing moves by itself', async ({ open }) => {
   const page = await open('home', 'Home', { selectionMode: 'step' });
   await switchKey(page, 'Tab');
-  expect(await focusedName(page)).toBe('Column 1 of 2');
+  expect(await focusedName(page)).toBe('Column 1 of 3');
   await switchKey(page, 'Tab');
-  expect(await focusedName(page)).toBe('Column 2 of 2');
+  expect(await focusedName(page)).toBe('Column 2 of 3');
   await switchKey(page, 'Enter');
   expect(await focusedName(page)).toBe('Quick phrases');
   await switchKey(page, 'Tab');
@@ -383,9 +390,9 @@ test('K23: in step mode Shift with Tab moves the highlight back', async ({ open 
   const page = await open('home', 'Home', { selectionMode: 'step' });
   await switchKey(page, 'Tab');
   await switchKey(page, 'Tab');
-  expect(await focusedName(page)).toBe('Column 2 of 2');
+  expect(await focusedName(page)).toBe('Column 2 of 3');
   await switchKey(page, 'Shift+Tab');
-  expect(await focusedName(page)).toBe('Column 1 of 2');
+  expect(await focusedName(page)).toBe('Column 1 of 3');
 });
 
 test('K13: in cursor, touch and dwell mode nothing is highlighted and a click presses a cell', async ({

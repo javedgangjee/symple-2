@@ -4,7 +4,15 @@ import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import boardsFile from '../../data/boards.json';
 import cellsFile from '../../data/cells.json';
-import { Board, BoardData, Cell, LoadedBoards, loadBoards, toBoardSet } from './board-data';
+import {
+  Board,
+  BoardData,
+  Cell,
+  LoadedBoards,
+  VIEWER_BOARDS,
+  loadBoards,
+  toBoardSet,
+} from './board-data';
 import { BOARD_FILES, BoardStore } from './board-store';
 
 type Json = Record<string, unknown>;
@@ -45,18 +53,16 @@ describe('Board data with the real files', () => {
     return found.tile;
   }
 
-  it('D1: the home board has two groups of two cells with no sizes', () => {
+  it('D1: the home board has two groups of two cells and one of three, with no sizes', () => {
     const home = boardOf(loaded, 'home');
     expect(home.title).toBe('Home');
-    expect(home.groups.length).toBe(2);
+    expect(home.groups.length).toBe(3);
     expect(ids(home.groups[0].cells)).toEqual(['my-boards', 'needs']);
     expect(ids(home.groups[1].cells)).toEqual(['quick-phrases', 'keyboards']);
-    expect(sizes([...home.groups[0].cells, ...home.groups[1].cells])).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    expect(ids(home.groups[2].cells)).toEqual(['home-music', 'home-photos', 'home-video']);
+    expect(sizes(home.groups.flatMap((group) => group.cells))).toEqual(
+      Array.from({ length: 7 }, () => undefined),
+    );
     expect(everyCell.some((cell) => cell.tile.label === 'Devices')).toBe(false);
   });
 
@@ -261,7 +267,8 @@ describe('Board data with the real files', () => {
   });
 
   it('D7: every board can be reached from home', () => {
-    const reached = new Set(['home']);
+    // A pick on a photo or a video opens its viewer board, which no tile names.
+    const reached = new Set(['home', ...Object.values(VIEWER_BOARDS)]);
     const queue = ['home'];
     for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
       for (const cell of boardOf(loaded, id).groups.flatMap((group) => group.cells)) {
@@ -272,17 +279,23 @@ describe('Board data with the real files', () => {
         }
       }
     }
-    expect(loaded.boards.length).toBe(17);
+    expect(loaded.boards.length).toBe(22);
     expect([...reached].sort()).toEqual(loaded.boards.map((board) => board.id).sort());
   });
 
-  it('D8: every board except home has one Back tile, as its first cell', () => {
+  it('D8: every board except home and the overlay boards has one Back tile, as its first cell', () => {
     for (const board of loaded.boards) {
       const cells = board.groups.flatMap((group) => group.cells);
       // The ABC key of the numbers board also goes back, so the Back tile is counted by its id.
       const backs = cells.filter((cell) => cell.tile.id === 'back');
       if (board.id === 'home') {
         expect(backs.length, board.id).toBe(0);
+        continue;
+      }
+      if (board.overlay) {
+        // On an overlay board Exit takes the place of Back.
+        expect(backs.length, board.id).toBe(0);
+        expect(ids(cells).filter((id) => id === 'overlay-exit').length, board.id).toBe(1);
         continue;
       }
       expect(backs.length, board.id).toBe(1);
@@ -294,6 +307,27 @@ describe('Board data with the real files', () => {
         icon: 'back',
         action: { type: 'back' },
       });
+    }
+  });
+
+  it('BD1 of feature 14: the five media boards are there and each is locked', () => {
+    // The set is also written and read once more, as it is when the caregiver changes a board.
+    const again = toBoardSet(loaded.boards);
+    const written = loadBoards(again.tiles, again.boards);
+    expect(written.faults).toEqual([]);
+    for (const from of [loaded, written]) {
+      for (const id of ['music', 'photos', 'photo-viewer', 'video', 'video-player']) {
+        expect(boardOf(from, id).locked, id).toBe(true);
+      }
+      for (const kind of ['music', 'photos', 'video'] as const) {
+        expect(
+          boardOf(from, kind).groups.map((group) => group.media),
+          kind,
+        ).toEqual([undefined, kind, undefined]);
+      }
+      expect(boardOf(from, 'photo-viewer').overlay).toBe(true);
+      expect(boardOf(from, 'video-player').overlay).toBe(true);
+      expect(boardOf(from, 'music').overlay).toBeUndefined();
     }
   });
 
@@ -499,6 +533,49 @@ describe('Board data rules', () => {
     const loaded = loadBoards(validTiles(), validBoards());
     expect(loaded.faults).toEqual([]);
     expect(homeIds(loaded)).toEqual(['needs', 'help', 'key-a']);
+  });
+
+  it('BD2 of feature 14: a board with a group of the media kind "games" is refused', () => {
+    const boards = validBoards();
+    boards[1].groups = [{ cells: [], media: 'games' }];
+    // The tile Needs opens the refused board, so it is skipped with it.
+    const loaded = loadBoards(validTiles(), boards);
+    expect(loaded.boards.map((board) => board.id)).toEqual(['home']);
+    expect(loaded.faults[0]).toContain('"games"');
+
+    boards[1].groups = [{ cells: [], media: 'photos' }];
+    const sound = loadBoards(validTiles(), boards);
+    expect(sound.faults).toEqual([]);
+    expect(boardOf(sound, 'food').groups[0].media).toBe('photos');
+  });
+
+  it('BD4 of feature 14: a media-seek action with no seconds and an overlay field of "yes" are refused', () => {
+    const noSeconds = withTile('plain', { action: { type: 'media-seek' } });
+    expect(noSeconds.faults.length).toBe(1);
+    expect(noSeconds.faults[0]).toContain('seconds');
+    expect(boardOf(noSeconds, 'food').groups[0].cells).toEqual([]);
+
+    const sound = withTile('plain', { action: { type: 'media-seek', seconds: -10 } });
+    expect(sound.faults).toEqual([]);
+    expect(boardOf(sound, 'food').groups[0].cells[0].tile.action).toEqual({
+      type: 'media-seek',
+      seconds: -10,
+    });
+
+    const boards = validBoards().map((board) =>
+      board.id === 'food' ? { ...board, overlay: 'yes' } : board,
+    );
+    const loaded = loadBoards(validTiles(), boards);
+    expect(loaded.boards.map((board) => board.id)).toEqual(['home']);
+    expect(loaded.faults[0]).toContain('"overlay"');
+  });
+
+  it('a tile of the data files cannot carry the action of an item cell', () => {
+    const loaded = withTile('plain', {
+      action: { type: 'media-item', kind: 'music', item: { id: 'a', label: 'A' } },
+    });
+    expect(loaded.faults.length).toBe(1);
+    expect(loaded.faults[0]).toContain('media-item');
   });
 
   it('R1: a cell that names a missing tile is skipped', () => {

@@ -271,3 +271,57 @@ app-icon {
   border-radius: 99px;
   background: var(--deep-c, var(--dark));
 }
+
+/* An item cell stands for one song, photo or video. It is a line of a list: the name with a */
+/* second line under it on the left, and a sign on the right while the song plays. */
+.item {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: clamp(6px, 3cqi, 24px);
+  padding: clamp(4px, 8cqb, 18px) clamp(10px, 4cqi, 36px);
+  text-align: left;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(1px, 3cqb, 8px);
+  min-width: 0;
+}
+
+.item .label,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-wrap: initial;
+}
+
+.item .label {
+  font-size: clamp(1rem, min(34cqb, 7cqi), 2.5rem);
+  line-height: 1.15;
+}
+
+.detail {
+  font-size: clamp(1rem, min(22cqb, 4.5cqi), 1.5rem);
+  font-weight: 520;
+  line-height: 1.15;
+}
+
+.item app-icon {
+  width: clamp(20px, min(50cqb, 12cqi), 56px);
+  height: clamp(20px, min(50cqb, 12cqi), 56px);
+  padding: 0;
+  background: none;
+  color: inherit;
+  stroke-width: 1.9;
+}
+
+/* The song that plays turns dark and carries the sign, so colour is not the only mark. */
+.item[aria-current='true'] {
+  --bg: var(--dark);
+  --on: var(--light);
+  --glass: var(--glass-dark);
+}

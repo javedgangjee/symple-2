@@ -5,9 +5,12 @@ import { standInForDialog } from '../edit/dialog-stand-in';
 import { EditMode } from '../edit/edit-mode';
 import { Room } from '../edit/room';
 import { Message } from '../keyboard/message';
+import { MediaPlayer } from '../media/media-player';
 import { Scan } from '../scan/scan';
 import { ScanSettingValues, ScanSettings } from '../scan/scan-settings';
 import { SettingsOpen } from '../settings/settings-open';
+import { FakeMediaSource } from '../media/fake-media-source';
+import { MEDIA_SOURCES } from '../media/media-source';
 import { FakeVoiceSource } from '../speech/fake-voice-source';
 import { VOICE_SOURCE } from '../speech/voice-source';
 import { Back } from './back';
@@ -986,5 +989,93 @@ describe('BoardScreen', () => {
       expect(status()).toBe('Help moved to a new row');
       expect(focused()).toBe('Edit Help');
     });
+  });
+});
+
+describe('BoardScreen with the media boards', () => {
+  let fixture: ComponentFixture<BoardScreen>;
+  let element: HTMLElement;
+  let source: FakeMediaSource;
+
+  /** Draws a board of the built-in set, in `step` mode, with the fake media source. */
+  async function drawBoard(id: string): Promise<void> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: '', component: Blank },
+          { path: 'board/:id', component: Blank },
+        ]),
+        { provide: VOICE_SOURCE, useValue: new FakeVoiceSource() },
+        { provide: MEDIA_SOURCES, useValue: source },
+      ],
+    });
+    TestBed.inject(ScanSettings).set({ selectionMode: 'step' });
+    await TestBed.inject(MediaPlayer).refresh();
+    fixture = TestBed.createComponent(BoardScreen);
+    fixture.componentRef.setInput('id', id);
+    await fixture.whenStable();
+    element = fixture.nativeElement;
+  }
+
+  /** The names of the cells of each group. */
+  const cellNames = () =>
+    Array.from(element.querySelectorAll('.group'), (group) =>
+      Array.from(group.querySelectorAll('app-cell button'), (button) =>
+        button.getAttribute('aria-label'),
+      ),
+    );
+
+  /** Presses a switch key and gives the name of what the scan highlights then. */
+  async function switchKey(key: 'Enter' | 'Tab'): Promise<string | null> {
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+    return document.activeElement?.getAttribute('aria-label') ?? null;
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    source = new FakeMediaSource();
+  });
+
+  it('BD3 of feature 14: with music not ready the home board has no cell Music, and the scan does not stop on it', async () => {
+    source.items.music = [];
+    await drawBoard('home');
+    expect(cellNames()[2]).toEqual(['Photos', 'Video']);
+    expect(await switchKey('Tab')).toBe('Column 1 of 3');
+    await switchKey('Tab');
+    expect(await switchKey('Tab')).toBe('Column 3 of 3');
+    expect(await switchKey('Enter')).toBe('Photos');
+    expect(await switchKey('Tab')).toBe('Video');
+    // A move past the last cell goes back to the column, so no third cell is scanned.
+    expect(await switchKey('Tab')).toBe('Column 3 of 3');
+  });
+
+  it('BS1 of feature 14: in the web app with Spotify not connected the third column shows no cell and keeps its place', async () => {
+    // The web app has a music source only, and Spotify lists no songs until it is connected.
+    source.kinds.delete('photos');
+    source.kinds.delete('video');
+    source.items.music = [];
+    await drawBoard('home');
+    expect(cellNames()).toEqual([['My boards', 'Needs'], ['Quick phrases', 'Keyboards'], []]);
+    // The scan goes round the two columns that hold cells.
+    expect(await switchKey('Tab')).toBe('Column 1 of 3');
+    expect(await switchKey('Tab')).toBe('Column 2 of 3');
+    expect(await switchKey('Tab')).toBe('Column 1 of 3');
+  });
+
+  it('BS2 of feature 14: in the Mac app the third column holds Music, Photos and Video', async () => {
+    await drawBoard('home');
+    expect(cellNames()[2]).toEqual(['Music', 'Photos', 'Video']);
+  });
+
+  it('BS3 of feature 14: the media group of the Photos board holds Photo 1 to Photo 6', async () => {
+    await drawBoard('photos');
+    expect(cellNames()).toEqual([
+      ['Back'],
+      ['Photo 1', 'Photo 2', 'Photo 3', 'Photo 4', 'Photo 5', 'Photo 6'],
+      ['More'],
+    ]);
   });
 });

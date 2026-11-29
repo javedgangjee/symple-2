@@ -246,6 +246,12 @@ test('B9: each sample board fills the main area, does not scroll and cuts off no
         const across = columns ? group.box.height : group.box.width;
         expect(Math.abs(across - (columns ? main.height : main.width)), label).toBeLessThan(1);
 
+        // An empty group keeps its place and has no cells to fill it. On home the third group is
+        // empty, because the web app hides Music, Photos and Video while it has no media source.
+        if (group.cells.length === 0) {
+          continue;
+        }
+
         // The cells fill their group, with only the gaps and the room for the bar left over.
         // The room is under the cells, so it is along the line of a column and across a row.
         const alongCells = group.cells.reduce(

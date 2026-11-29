@@ -1990,5 +1990,155 @@
       "type": "speak",
       "phrase": "stop"
     }
+  },
+  {
+    "id": "home-music",
+    "label": "Music",
+    "colour": "soft1",
+    "hue": "c2",
+    "style": "bleed",
+    "icon": "lucide:headphones",
+    "action": {
+      "type": "open",
+      "board": "music"
+    }
+  },
+  {
+    "id": "home-photos",
+    "label": "Photos",
+    "colour": "grey",
+    "hue": "c3",
+    "style": "bleed",
+    "icon": "lucide:image",
+    "action": {
+      "type": "open",
+      "board": "photos"
+    }
+  },
+  {
+    "id": "home-video",
+    "label": "Video",
+    "colour": "dark",
+    "hue": "c4",
+    "style": "bleed",
+    "icon": "lucide:film",
+    "action": {
+      "type": "open",
+      "board": "video"
+    }
+  },
+  {
+    "id": "media-toggle",
+    "label": "Play or pause",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:circle-play",
+    "action": {
+      "type": "media-toggle"
+    }
+  },
+  {
+    "id": "media-next-song",
+    "label": "Next song",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:skip-forward",
+    "action": {
+      "type": "media-next"
+    }
+  },
+  {
+    "id": "media-previous-song",
+    "label": "Previous song",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:skip-back",
+    "action": {
+      "type": "media-previous"
+    }
+  },
+  {
+    "id": "media-more",
+    "label": "More",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:chevron-right",
+    "action": {
+      "type": "media-page",
+      "direction": "next"
+    }
+  },
+  {
+    "id": "media-previous-page",
+    "label": "Previous page",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:chevron-left",
+    "action": {
+      "type": "media-page",
+      "direction": "previous"
+    }
+  },
+  {
+    "id": "media-next-photo",
+    "label": "Next photo",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:arrow-right",
+    "action": {
+      "type": "media-next"
+    }
+  },
+  {
+    "id": "media-previous-photo",
+    "label": "Previous photo",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:arrow-left",
+    "action": {
+      "type": "media-previous"
+    }
+  },
+  {
+    "id": "media-back-10",
+    "label": "Back 10 seconds",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:rewind",
+    "action": {
+      "type": "media-seek",
+      "seconds": -10
+    }
+  },
+  {
+    "id": "media-forward-10",
+    "label": "Forward 10 seconds",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:fast-forward",
+    "action": {
+      "type": "media-seek",
+      "seconds": 10
+    }
+  },
+  {
+    "id": "overlay-close",
+    "label": "Close",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:x",
+    "action": {
+      "type": "overlay-close"
+    }
+  },
+  {
+    "id": "overlay-exit",
+    "label": "Exit",
+    "colour": "ink",
+    "style": "stage",
+    "icon": "lucide:log-out",
+    "action": {
+      "type": "back"
+    }
   }
 ]

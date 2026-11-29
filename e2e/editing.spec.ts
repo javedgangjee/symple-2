@@ -706,8 +706,10 @@ test('ED17: in edit mode nothing is highlighted, and Tab goes through the edit b
   expect(await marked(page, 'data-scan')).toEqual({ groups: [], cells: [] });
   // A press on the title puts the start of the tab order before the first edit button.
   await title(page).click();
+  // Edit mode draws the board as the stored set holds it, so the third column shows Music,
+  // Photos and Video with their edit buttons, although the web app hides them out of edit mode.
   const visited: string[] = [];
-  for (let pressCount = 0; pressCount < 14; pressCount++) {
+  for (let pressCount = 0; pressCount < 23; pressCount++) {
     await switchKey(page, 'Tab');
     visited.push(
       await page.evaluate(() => {
@@ -729,6 +731,15 @@ test('ED17: in edit mode nothing is highlighted, and Tab goes through the edit b
     'Remove Keyboards',
     'Edit Keyboards',
     'Open Keyboards',
+    'Remove Music',
+    'Edit Music',
+    'Open Music',
+    'Remove Photos',
+    'Edit Photos',
+    'Open Photos',
+    'Remove Video',
+    'Edit Video',
+    'Open Video',
     'Add column',
     'Add Board',
   ]);

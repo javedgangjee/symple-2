@@ -128,11 +128,17 @@ export class MediaPlayer {
     }
   }
 
-  /** Pauses the song that plays, or goes on with the song that is paused. */
+  /**
+   * Pauses the song that plays, or goes on with the song that is paused. With no song of the
+   * list playing, it plays the first one, so the tile never does nothing.
+   */
   async toggle(): Promise<void> {
     const song = this.song();
+    const songs = this.lists().music;
     if (song) {
       await this.call('music', (source) => (song.paused ? source.resume() : source.pause()));
+    } else if (songs.length > 0) {
+      await this.call('music', (source) => source.play(songs, 0));
     }
   }
 

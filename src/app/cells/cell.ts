@@ -3,6 +3,14 @@ import { Tile } from '../boards/board-data';
 import { Message } from '../keyboard/message';
 import { Icon } from './icon';
 
+/** How a cell that stands for one song, photo or video is drawn. */
+export interface ItemLook {
+  /** A second line under the label, such as the album of a song. */
+  readonly detail?: string;
+  /** Whether the item is the song that plays. */
+  readonly playing: boolean;
+}
+
 /**
  * One cell of a board. It is a button that takes its colour, its hue and its style from its tile
  * and reports a press to its screen. The host is the box that the label and the icon are sized from.
@@ -19,6 +27,9 @@ export class Cell {
 
   /** The tile that this cell shows. */
   readonly tile = input.required<Tile>();
+
+  /** Set for a cell that stands for one song, photo or video. Such a cell is drawn as a line of a list. */
+  readonly item = input<ItemLook | null>(null);
 
   /** Tells the screen that the cell was pressed. */
   readonly press = output<Tile>();
@@ -45,8 +56,9 @@ export class Cell {
   protected readonly classes = computed(() => {
     const tile = this.tile();
     // A key that carries a word takes a smaller label than a key that carries one sign.
-    const word = tile.style === 'key' && [...tile.label].length > 1 ? 'word' : '';
-    return `cell ${tile.colour} ${tile.hue ?? ''} ${tile.style} ${word}`
+    const item = this.item() ? 'item' : '';
+    const word = !item && tile.style === 'key' && [...tile.label].length > 1 ? 'word' : '';
+    return `cell ${tile.colour} ${tile.hue ?? ''} ${tile.style} ${word} ${item}`
       .replace(/\s+/g, ' ')
       .trim();
   });

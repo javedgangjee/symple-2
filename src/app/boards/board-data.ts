@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject } from '@angular/core';
 import { LayoutName, isLayoutName } from '../layout/layout';
+import { MEDIA_KINDS, MediaItem, MediaKind } from '../media/media-source';
 import { BoardStore } from './board-store';
 
 /** The cell colours. Each name is a class in src/styles/cells.css. */
@@ -81,7 +82,27 @@ export type TileAction =
   | { readonly type: 'back' }
   | { readonly type: 'backspace' }
   | { readonly type: 'clear' }
-  | { readonly type: 'caps' };
+  | { readonly type: 'caps' }
+  /** Pauses the song or the video that plays, or goes on with it. */
+  | { readonly type: 'media-toggle' }
+  /** Plays the next song, or shows the next photo. */
+  | { readonly type: 'media-next' }
+  | { readonly type: 'media-previous' }
+  /** Jumps in the video by a number of seconds, back when the number is below 0. */
+  | { readonly type: 'media-seek'; readonly seconds: number }
+  /** Turns the page of the media group of the board. */
+  | { readonly type: 'media-page'; readonly direction: PageDirection }
+  /** Hides the tiles of an overlay board and does nothing else. */
+  | { readonly type: 'overlay-close' }
+  /**
+   * Plays or shows one item. The board screen gives this action to the item cells that it
+   * makes. It is not in the list of types below, so no tile of the data files can carry it.
+   */
+  | { readonly type: 'media-item'; readonly kind: MediaKind; readonly item: MediaItem };
+
+/** The two ways that a page of a media group turns. */
+export const PAGE_DIRECTIONS = ['next', 'previous'] as const;
+export type PageDirection = (typeof PAGE_DIRECTIONS)[number];
 
 const ACTION_TYPES = [
   'open',
@@ -92,7 +113,29 @@ const ACTION_TYPES = [
   'backspace',
   'clear',
   'caps',
+  'media-toggle',
+  'media-next',
+  'media-previous',
+  'media-seek',
+  'media-page',
+  'overlay-close',
 ] as const;
+
+/** The one field that an action type takes beside its type. The other types take none. */
+const ACTION_FIELDS: Partial<Record<(typeof ACTION_TYPES)[number], string>> = {
+  open: 'board',
+  speak: 'phrase',
+  type: 'text',
+  'media-seek': 'seconds',
+  'media-page': 'direction',
+};
+
+/**
+ * The board that a pick on a photo or a video opens. The item cells are not in the data
+ * files, so no tile can name the board, and the two ids are named here. The same list says
+ * which kind an overlay board shows.
+ */
+export const VIEWER_BOARDS = { photos: 'photo-viewer', video: 'video-player' } as const;
 
 export interface Tile {
   readonly id: string;
@@ -117,6 +160,8 @@ export interface Cell {
 
 export interface Group {
   readonly cells: readonly Cell[];
+  /** The kind of media that the app fills the group with, one cell for each item. */
+  readonly media?: MediaKind;
 }
 
 export interface Board {
@@ -126,6 +171,11 @@ export interface Board {
   readonly layout?: LayoutName;
   /** A locked board cannot be edited. */
   readonly locked?: true;
+  /**
+   * An overlay board shows a photo or a video over the whole window, and its tiles lie over
+   * it and are hidden until the first press.
+   */
+  readonly overlay?: true;
   readonly groups: readonly Group[];
 }
 
@@ -137,6 +187,7 @@ export interface CellRecord {
 
 export interface GroupRecord {
   readonly cells: readonly CellRecord[];
+  readonly media?: MediaKind;
 }
 
 /** A board as `boards.json` writes it. */
@@ -214,8 +265,7 @@ function readAction(value: unknown): TileAction | string {
   if (!isOneOf(ACTION_TYPES, type)) {
     return `its action type ${show(type)} is not known`;
   }
-  const fields = { open: 'board', speak: 'phrase', type: 'text' } as const;
-  const field = type === 'open' || type === 'speak' || type === 'type' ? fields[type] : undefined;
+  const field = ACTION_FIELDS[type];
   const extra = unknownField(value, field ? ['type', field] : ['type']);
   if (extra) {
     return `its action has the unknown field "${extra}"`;
@@ -235,6 +285,18 @@ function readAction(value: unknown): TileAction | string {
       return typeof text === 'string' && text !== ''
         ? { type, text }
         : 'its type action gives no text';
+    }
+    case 'media-seek': {
+      const seconds = value['seconds'];
+      return typeof seconds === 'number' && Number.isFinite(seconds) && seconds !== 0
+        ? { type, seconds }
+        : 'its media-seek action gives no number of seconds';
+    }
+    case 'media-page': {
+      const direction = value['direction'];
+      return isOneOf(PAGE_DIRECTIONS, direction)
+        ? { type, direction }
+        : `its media-page action has the direction ${show(direction)}, which is not next or previous`;
     }
     default:
       return { type };
@@ -306,16 +368,23 @@ interface BoardShell {
   readonly title: string;
   readonly layout?: LayoutName;
   readonly locked?: true;
-  readonly groups: readonly (readonly unknown[])[];
+  readonly overlay?: true;
+  readonly groups: readonly GroupShell[];
+}
+
+/** A group whose own fields are sound, with its cells as the file gives them. */
+interface GroupShell {
+  readonly cells: readonly unknown[];
+  readonly media?: MediaKind;
 }
 
 /** Reads the fields of one board, without its cells. It gives the board, or a line that says what is wrong. */
 function readBoardShell(value: Json, id: string): BoardShell | string {
-  const extra = unknownField(value, ['id', 'title', 'layout', 'locked', 'groups']);
+  const extra = unknownField(value, ['id', 'title', 'layout', 'locked', 'overlay', 'groups']);
   if (extra) {
     return `it has the unknown field "${extra}"`;
   }
-  const { title, layout, locked, groups } = value;
+  const { title, layout, locked, overlay, groups } = value;
   if (!isText(title)) {
     return 'it has no title';
   }
@@ -325,23 +394,31 @@ function readBoardShell(value: Json, id: string): BoardShell | string {
   if (locked !== undefined && locked !== true) {
     return `its field "locked" is ${show(locked)} and not true`;
   }
+  if (overlay !== undefined && overlay !== true) {
+    return `its field "overlay" is ${show(overlay)} and not true`;
+  }
   if (!Array.isArray(groups)) {
     return 'it has no list of groups';
   }
-  const cellLists: (readonly unknown[])[] = [];
+  const groupShells: GroupShell[] = [];
   for (const group of groups) {
     const cells: unknown = isRecord(group) ? group['cells'] : undefined;
-    if (!isRecord(group) || !Array.isArray(cells) || unknownField(group, ['cells'])) {
-      return 'each of its groups must hold a list of cells and nothing else';
+    if (!isRecord(group) || !Array.isArray(cells) || unknownField(group, ['cells', 'media'])) {
+      return 'each of its groups must hold a list of cells, and nothing else but the field "media"';
     }
-    cellLists.push(cells);
+    const media = group['media'];
+    if (media !== undefined && !isOneOf(MEDIA_KINDS, media)) {
+      return `the field "media" of one of its groups is ${show(media)}, which is not music, photos or video`;
+    }
+    groupShells.push(media === undefined ? { cells } : { cells, media });
   }
   return {
     id,
     title,
     ...(layout !== undefined && { layout }),
     ...(locked === true && { locked }),
-    groups: cellLists,
+    ...(overlay === true && { overlay }),
+    groups: groupShells,
   };
 }
 
@@ -418,9 +495,9 @@ export function loadBoards(tilesInput: unknown, boardsInput: unknown): LoadedBoa
   // Step 4. Read the cells and join each one to its tile.
   const boards: Board[] = [];
   for (const shell of shells.values()) {
-    const groups = shell.groups.map((cellValues, groupIndex): Group => {
+    const groups = shell.groups.map((groupShell, groupIndex): Group => {
       const cells: Cell[] = [];
-      cellValues.forEach((value, cellIndex) => {
+      groupShell.cells.forEach((value, cellIndex) => {
         const where = `Cell ${cellIndex + 1} of group ${groupIndex + 1} on the board "${shell.id}" was skipped`;
         if (!isRecord(value) || !isText(value['tile'])) {
           faults.push(`${where}: it names no tile.`);
@@ -452,13 +529,14 @@ export function loadBoards(tilesInput: unknown, boardsInput: unknown): LoadedBoa
         }
         cells.push(isNamedSize(size) || typeof size === 'number' ? { tile, size } : { tile });
       });
-      return { cells };
+      return groupShell.media === undefined ? { cells } : { cells, media: groupShell.media };
     });
     boards.push({
       id: shell.id,
       title: shell.title,
       ...(shell.layout !== undefined && { layout: shell.layout }),
       ...(shell.locked && { locked: shell.locked }),
+      ...(shell.overlay && { overlay: shell.overlay }),
       groups,
     });
   }
@@ -479,6 +557,7 @@ export function toBoardSet(boards: readonly Board[]): BoardSet {
         tiles.set(tile.id, tile);
         return size === undefined ? { tile: tile.id } : { tile: tile.id, size };
       }),
+      ...(group.media !== undefined && { media: group.media }),
     })),
   }));
   return { tiles: [...tiles.values()], boards: records };
