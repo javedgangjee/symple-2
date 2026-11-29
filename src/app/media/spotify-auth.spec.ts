@@ -240,5 +240,40 @@ describe('SpotifyAuth', () => {
     expect(localStorage.getItem(SPOTIFY_REFRESH_TOKEN_KEY)).toBeNull();
     expect(localStorage.getItem(SPOTIFY_PLAYLIST_KEY)).toBeNull();
     expect(spotify.connected()).toBe(false);
+    // The panel and the music source read the playlist from the service, so it is gone there too.
+    expect(spotify.playlist()).toBeNull();
+  });
+
+  it('keeps the picked playlist on the device, and Disconnect Spotify removes it', () => {
+    localStorage.setItem(SPOTIFY_REFRESH_TOKEN_KEY, 'rt-1');
+    localStorage.setItem(SPOTIFY_PLAYLIST_KEY, 'p-1');
+    const spotify = make();
+    expect(spotify.playlist()).toBe('p-1');
+
+    spotify.pickPlaylist('p-2');
+    expect(spotify.playlist()).toBe('p-2');
+    expect(localStorage.getItem(SPOTIFY_PLAYLIST_KEY)).toBe('p-2');
+
+    spotify.disconnect();
+    expect(spotify.playlist()).toBeNull();
+    expect(localStorage.getItem(SPOTIFY_PLAYLIST_KEY)).toBeNull();
+  });
+
+  it('drops an access token that Spotify refused, so the next call renews it', async () => {
+    const spotify = make();
+    const state = await start(spotify);
+    await spotify.finish(new URLSearchParams({ code: 'code-1', state }));
+    expect(await spotify.token()).toBe('access-1');
+    const before = tokenCalls().length;
+
+    // A token that is no longer the one in use changes nothing.
+    spotify.refused('access-0');
+    expect(await spotify.token()).toBe('access-1');
+    expect(tokenCalls()).toHaveLength(before);
+
+    answer = () => tokens({ access_token: 'access-2', expires_in: 3600 });
+    spotify.refused('access-1');
+    expect(await spotify.token()).toBe('access-2');
+    expect(tokenCalls()).toHaveLength(before + 1);
   });
 });

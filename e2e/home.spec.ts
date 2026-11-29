@@ -19,8 +19,8 @@ const HOME_CELLS = ['My boards', 'Needs', 'Quick phrases', 'Keyboards'];
 
 test('E1: home holds four cells in two groups and an empty third group', async ({ page }) => {
   await openBoard(page, 'home');
-  // The third group holds Music, Photos and Video. The web app has no media source yet, so it
-  // hides those cells, and the group is drawn empty in its place.
+  // The third group holds Music, Photos and Video. The web app hides Music while Spotify is not
+  // connected and has no source for Photos and Video, so the group is drawn empty in its place.
   await expect(page.locator('main .group')).toHaveCount(3);
   await expect(page.locator('main .group[data-empty]')).toHaveCount(1);
   await expect(page.locator('main .group').nth(2)).toHaveAttribute('data-empty', '');

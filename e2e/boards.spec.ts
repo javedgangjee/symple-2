@@ -247,7 +247,8 @@ test('B9: each sample board fills the main area, does not scroll and cuts off no
         expect(Math.abs(across - (columns ? main.height : main.width)), label).toBeLessThan(1);
 
         // An empty group keeps its place and has no cells to fill it. On home the third group is
-        // empty, because the web app hides Music, Photos and Video while it has no media source.
+        // empty, because the web app hides Music while Spotify is not connected, and it has no
+        // source for Photos and Video.
         if (group.cells.length === 0) {
           continue;
         }

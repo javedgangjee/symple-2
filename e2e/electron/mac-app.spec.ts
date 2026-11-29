@@ -18,10 +18,12 @@ import {
 } from '../support/boards';
 import { drawnContrast } from '../support/contrast';
 import { endSpeech, spokenTexts, standInForSpeech } from '../support/speech';
+import { CANNED_CODE, CannedSpotify, SPOTIFY_ACCOUNT_NAME, songNames } from '../support/spotify';
 import {
   APP_ADDRESS,
   SAMPLE_FOLDER,
   SAMPLE_MEDIA,
+  openAddress,
   signIn,
   startArguments,
   test,
@@ -30,7 +32,7 @@ import {
 } from './mac-app';
 
 // The cases of check A4 of specs/features/10-mac-app/validation.md, which is the end to end
-// tests of the Mac app, and the cases MA18 to MA28 of check A5 of
+// tests of the Mac app, and the cases MA18 to MA32 of check A5 of
 // specs/features/14-music-photos-video/validation.md, which is the media in the Mac app. Each
 // test starts its own copy of the Mac app.
 
@@ -726,4 +728,140 @@ test('MA28: with an empty Music folder home shows no cell Music and the settings
   } finally {
     await rm(emptyMusic, { recursive: true, force: true });
   }
+});
+
+// MA29 to MA32 sign in to the canned Spotify of e2e/support/spotify.ts. Each starts on a fresh
+// data folder and signs in to Symple first, so no sign in to Spotify and no setting Music from
+// stays behind for the other tests, which share one signed in folder.
+
+/** The settings panel and its Music category. */
+const panel = (page: Page) => page.locator('dialog.panel');
+const musicPane = (page: Page) => page.locator('#settings-pane-music');
+
+/** The choice of the setting Music from with a name, as "This Mac" or "Spotify". */
+const musicFrom = (page: Page, name: 'This Mac' | 'Spotify') =>
+  musicPane(page).locator('.seg label').filter({ hasText: name });
+
+/** Opens the settings panel on the Music category. */
+async function openMusicSettings(page: Page): Promise<void> {
+  await page.keyboard.press('Control+Comma');
+  await expect(panel(page)).toHaveAttribute('open', '');
+  await page.getByRole('tab', { name: 'Music', exact: true }).click();
+  await expect(musicPane(page)).toBeVisible();
+}
+
+/** Closes the settings panel with Done. */
+async function closeSettings(page: Page): Promise<void> {
+  await panel(page).getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(panel(page)).not.toHaveAttribute('open');
+}
+
+/** A copy of the Mac app with the made-up folders and the canned Spotify, and the state of its sign in. */
+interface SpotifyMacApp extends MacApp {
+  spotify: CannedSpotify;
+  /** The address that the Mac app handed to the default browser. */
+  handed: URL;
+}
+
+/**
+ * Starts the Mac app on a fresh data folder with the made-up folders, signs in to Symple, gives
+ * the window the canned Spotify, and presses Connect Spotify. That is case MA29, and the sign in
+ * address that went to the stand-in for the default browser is given back.
+ */
+async function connectInMacApp(start: Start): Promise<SpotifyMacApp> {
+  const { app, page } = await start(undefined, 'canned', SAMPLE_MEDIA);
+  await signIn(page);
+  const spotify = new CannedSpotify();
+  await spotify.install(page);
+  await standInForBrowser(app);
+  await openMusicSettings(page);
+  await musicPane(page).getByRole('button', { name: 'Connect Spotify' }).click();
+  await expect.poll(() => handedToBrowser(app)).toHaveLength(1);
+  const [address] = await handedToBrowser(app);
+  return { app, page, spotify, handed: new URL(address) };
+}
+
+/** Hands the Mac app the answer of Spotify to the sign in of MA29, and waits for the account. */
+async function finishInMacApp({ app, page, handed }: SpotifyMacApp): Promise<void> {
+  const state = handed.searchParams.get('state') ?? '';
+  const query = new URLSearchParams({ code: CANNED_CODE, state });
+  await openAddress(app, `symple://spotify-callback?${query}`);
+  await expect(musicPane(page).getByText(SPOTIFY_ACCOUNT_NAME)).toBeVisible();
+}
+
+test('MA29: Connect Spotify hands the sign in address to the default browser, and the window stays in the app', async ({
+  start,
+}) => {
+  const macApp = await connectInMacApp(start);
+  const { app, page, handed, spotify } = macApp;
+  expect(`${handed.origin}${handed.pathname}`).toBe('https://accounts.spotify.com/authorize');
+  expect(handed.searchParams.get('redirect_uri')).toBe('symple://spotify-callback');
+  expect(handed.searchParams.get('state')).toMatch(/^[\w-]{16,}$/);
+  expect(await shown(app)).toEqual({ address: APP_ADDRESS, title: 'Home' });
+  expect(app.windows()).toHaveLength(1);
+  await expect(
+    musicPane(page).getByText('Sign in to Spotify in the browser.', { exact: false }),
+  ).toBeVisible();
+  expect(spotify.stray).toEqual([]);
+});
+
+test('MA30: the answer at symple://spotify-callback shows the account Test User and its playlists', async ({
+  start,
+}) => {
+  const macApp = await connectInMacApp(start);
+  const { app, page, spotify } = macApp;
+  await finishInMacApp(macApp);
+  // The main process loaded app://symple/spotify-callback, which opened home with the panel. The
+  // canned Spotify of the page answered the calls of that new load too.
+  expect((await shown(app)).address).toBe(APP_ADDRESS);
+  await expect(panel(page)).toHaveAttribute('open', '');
+  await expect(
+    musicPane(page).getByRole('combobox', { name: 'Playlist' }).locator('option'),
+  ).toHaveText(['Favourites', 'Empty']);
+  expect(spotify.tokenCalls.map((form) => form.get('redirect_uri'))).toEqual([
+    'symple://spotify-callback',
+  ]);
+  expect(spotify.stray).toEqual([]);
+});
+
+test('MA31: Music from Spotify lists Favourites, and This Mac then lists the Music folder', async ({
+  start,
+}) => {
+  const macApp = await connectInMacApp(start);
+  const { page, spotify } = macApp;
+  await finishInMacApp(macApp);
+  await musicPane(page)
+    .getByRole('combobox', { name: 'Playlist' })
+    .selectOption({ label: 'Favourites' });
+  await musicFrom(page, 'Spotify').click();
+  await closeSettings(page);
+  await pressTo(page, 'Music', 'Music');
+  await expect.poll(async () => (await cellsByGroup(page))[1]).toEqual(songNames(1, 6));
+
+  await openMusicSettings(page);
+  await musicFrom(page, 'This Mac').click();
+  await closeSettings(page);
+  await expect.poll(async () => (await cellsByGroup(page))[1]).toEqual(SONGS);
+  expect(spotify.stray).toEqual([]);
+});
+
+test('MA32: with Music from Spotify and Spotify disconnected, home shows no cell Music until This Mac is set', async ({
+  start,
+}) => {
+  const macApp = await connectInMacApp(start);
+  const { page, spotify } = macApp;
+  await finishInMacApp(macApp);
+  await musicFrom(page, 'Spotify').click();
+  await musicPane(page).getByRole('button', { name: 'Disconnect Spotify' }).click();
+  await closeSettings(page);
+  await expect(title(page)).toHaveText('Home');
+  await expect(cell(page, 'Photos')).toBeVisible();
+  await expect(cell(page, 'Music')).toHaveCount(0);
+
+  await openMusicSettings(page);
+  await musicFrom(page, 'This Mac').click();
+  await closeSettings(page);
+  await expect(cell(page, 'Music')).toBeVisible();
+  expect((await cellsByGroup(page))[2]).toEqual(['Music', 'Photos', 'Video']);
+  expect(spotify.stray).toEqual([]);
 });

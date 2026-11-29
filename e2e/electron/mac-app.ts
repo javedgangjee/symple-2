@@ -17,7 +17,11 @@ import { blockFirebase, fillSignIn, standInForFirebase } from '../support/fireba
  * The tests never reach Firebase, in two ways. The window answers the Firebase Auth calls with
  * the canned replies of `e2e/support/firebase.ts` and blocks the Firestore calls, as the web
  * tests do. Those replies are set once the window is there, so a call that the app makes before
- * that could slip past them. `NO_FIREBASE_HOST` stops such a call inside Electron.
+ * that could slip past them. `NO_CLOUD_HOST` stops such a call inside Electron.
+ *
+ * No test reaches Spotify either. A test that uses Spotify gives the window the canned Spotify
+ * of `e2e/support/spotify.ts`, and the same Chromium switch makes every Spotify host unknown, so
+ * a call that has no canned reply fails.
  *
  * The tests never read the real ~/Music, ~/Pictures and ~/Movies either. Each copy is given
  * three other folders through the start options of the Mac app. Unless a test asks for the
@@ -28,8 +32,13 @@ import { blockFirebase, fillSignIn, standInForFirebase } from '../support/fireba
 /** Every address of the Mac app starts with this. */
 export const APP_ADDRESS = 'app://symple/';
 
-/** The Chromium switch that makes every Firebase host unknown, as it is with no network. */
-const NO_FIREBASE_HOST = '--host-resolver-rules=MAP *.googleapis.com ~NOTFOUND';
+/**
+ * The Chromium switch that makes every Firebase host and every Spotify host unknown, as it is
+ * with no network. A canned reply of `page.route` is given before the host is looked up, so it
+ * still reaches the page.
+ */
+const NO_CLOUD_HOST =
+  '--host-resolver-rules=MAP *.googleapis.com ~NOTFOUND, MAP *.spotify.com ~NOTFOUND';
 
 /** The three folders that a copy of the Mac app reads the songs, the photos and the videos from. */
 export interface MediaFolders {
@@ -95,7 +104,7 @@ export function startArguments(
     `--music-folder=${media.music}`,
     `--pictures-folder=${media.pictures}`,
     `--movies-folder=${media.movies}`,
-    NO_FIREBASE_HOST,
+    NO_CLOUD_HOST,
   ];
 }
 
@@ -113,6 +122,16 @@ async function start(
 
 async function newDataFolder(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'symple-mac-'));
+}
+
+/**
+ * Hands the Mac app an address under symple://, as macOS does when the browser opens one, such
+ * as the address that Spotify returns to after the sign in.
+ */
+export async function openAddress(app: ElectronApplication, address: string): Promise<void> {
+  await app.evaluate(({ app: electronApp }, url) => {
+    electronApp.emit('open-url', { preventDefault: () => undefined }, url);
+  }, address);
 }
 
 /** Signs in through the form and waits for the home screen. */

@@ -15,7 +15,8 @@ import { routes } from './app.routes';
 import { AUTH_SOURCE, Auth } from './auth/auth';
 import { FirebaseAuthSource } from './auth/firebase-auth-source';
 import { FolderMediaSource, IN_MAC_APP } from './media/folder-media-source';
-import { MEDIA_SOURCES, MediaSource, MediaSources } from './media/media-source';
+import { MEDIA_SOURCES, MediaKind, MediaSource, MediaSources } from './media/media-source';
+import { MusicFrom, SpotifyMediaSource } from './media/spotify-media-source';
 import { ScanSettings } from './scan/scan-settings';
 import { ScreenTitle } from './shell/screen-title';
 import { SystemVoiceSource } from './speech/system-voice-source';
@@ -28,17 +29,25 @@ import { SettingsSync } from './sync/settings-sync';
 import { Theme } from './theme/theme';
 
 /**
- * Says which media source each kind uses. In the Mac app the folders of the Mac give the songs,
- * the photos and the videos. The web app has no media source yet, so it shows no media cell.
- * A source for another kind or another app is added here.
+ * Says which media source each kind uses, by requirement 39 of feature 14. In the Mac app the
+ * folders of the Mac give the photos and the videos, and the setting Music from says whether the
+ * songs come from the Music folder or from Spotify. The web app plays music from Spotify only,
+ * and it has no source for photos or video, so it never shows those two cells. The setting is a
+ * signal, so the source of music follows it while the app runs, with no reload.
  */
 @Injectable()
-class AppMediaSources implements MediaSources {
+export class AppMediaSources implements MediaSources {
   private readonly folders = inject(IN_MAC_APP) ? inject(FolderMediaSource) : null;
+  private readonly spotify = inject(SpotifyMediaSource);
+  private readonly musicFrom = inject(MusicFrom);
 
-  /** The source of a kind. Every kind uses the same source for now, so the kind is not read. */
-  source(): MediaSource | null {
-    return this.folders;
+  source(kind: MediaKind): MediaSource | null {
+    if (kind !== 'music') {
+      return this.folders;
+    }
+    return this.folders !== null && this.musicFrom.value() === 'this-mac'
+      ? this.folders
+      : this.spotify;
   }
 }
 

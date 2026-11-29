@@ -18,8 +18,15 @@ import { BoardData } from '../boards/board-data';
 import { EditMode } from '../edit/edit-mode';
 import { IN_MAC_APP } from '../media/folder-media-source';
 import { MediaPlayer } from '../media/media-player';
-import { MediaKind } from '../media/media-source';
+import { MEDIA_SOURCES, MediaKind } from '../media/media-source';
+import { SpotifyApi, SpotifyPlaylist } from '../media/spotify-api';
 import { SpotifyAuth } from '../media/spotify-auth';
+import {
+  MUSIC_ORIGINS,
+  MusicFrom,
+  MusicOrigin,
+  SpotifyMediaSource,
+} from '../media/spotify-media-source';
 import {
   DWELL_STYLES,
   DwellStyle,
@@ -73,6 +80,12 @@ const FOLDERS: Readonly<
     endings: '.jpg, .jpeg, .png, .gif or .webp',
   },
   video: { folder: 'Movies', one: 'video', many: 'videos', endings: '.mp4, .m4v, .mov or .webm' },
+};
+
+/** The name of each value of the setting Music from of the Mac app. */
+const MUSIC_ORIGIN_LABELS: Readonly<Record<MusicOrigin, string>> = {
+  'this-mac': 'This Mac',
+  spotify: 'Spotify',
 };
 
 /** The category that the panel shows each time it opens. */
@@ -176,6 +189,12 @@ export class SettingsPanel {
   private readonly boards = inject(BoardData);
   private readonly edit = inject(EditMode);
   private readonly player = inject(MediaPlayer);
+  private readonly sources = inject(MEDIA_SOURCES);
+  private readonly spotifyApi = inject(SpotifyApi);
+  /** The music source of Spotify, which says which device Symple plays on. */
+  protected readonly spotifyMusic = inject(SpotifyMediaSource);
+  /** The setting Music from of the Mac app. */
+  protected readonly musicFrom = inject(MusicFrom);
   /** Whether this is the Mac app, which reads the media from the folders of the Mac. */
   protected readonly inMacApp = inject(IN_MAC_APP);
   /** The sign in to Spotify, which the Music category starts, shows and ends. */
@@ -198,6 +217,8 @@ export class SettingsPanel {
   protected readonly themes = THEME_NAMES;
   protected readonly themeLabels = THEME_LABELS;
   protected readonly amounts = AMOUNTS;
+  protected readonly musicOrigins = MUSIC_ORIGINS;
+  protected readonly musicOriginLabels = MUSIC_ORIGIN_LABELS;
 
   /** The chosen category. Only its settings are shown. */
   protected readonly tab = signal<TabId>(FIRST_TAB);
@@ -224,6 +245,30 @@ export class SettingsPanel {
    * browser, so the panel says where to finish it.
    */
   protected readonly inBrowser = signal(false);
+
+  /** The playlists of the Spotify account, or null until they have been read. */
+  protected readonly playlists = signal<readonly SpotifyPlaylist[] | null>(null);
+
+  /** Whether the last read of the playlists failed, so the panel says so. */
+  protected readonly playlistsFailed = signal(false);
+
+  /** Whether the picked playlist is one of the list, so the list shows it as chosen. */
+  protected readonly playlistListed = computed(() => {
+    const picked = this.spotify.playlist();
+    return this.playlists()?.some((playlist) => playlist.id === picked) ?? false;
+  });
+
+  /** What the row of the Spotify player says: the name of the device, or what the check found. */
+  protected readonly playerName = computed(() => {
+    const device = this.spotifyMusic.device();
+    if (device === undefined) {
+      return 'Checking';
+    }
+    return device?.name ?? 'None found';
+  });
+
+  /** Counts the reads of the playlists, so an answer that comes after a later read is dropped. */
+  private playlistReads = 0;
 
   constructor() {
     this.watchWidth();
@@ -258,6 +303,17 @@ export class SettingsPanel {
           dialog.close();
         }
       });
+    });
+
+    // While Spotify is connected, opening the Music category reads the playlists of the account
+    // and asks Spotify which device Symple would play on, so the caregiver sees a fault at setup.
+    effect(() => {
+      if (this.state.isOpen() && this.tab() === 'music' && this.spotify.connected()) {
+        untracked(() => {
+          void this.readPlaylists();
+          void this.spotifyMusic.checkDevice();
+        });
+      }
     });
 
     // A panel that is taken away while it is open, as at a sign out, leaves nothing marked open.
@@ -367,6 +423,65 @@ export class SettingsPanel {
   protected disconnectSpotify(): void {
     this.inBrowser.set(false);
     this.spotify.disconnect();
+    this.playlistReads += 1;
+    this.playlists.set(null);
+    this.playlistsFailed.set(false);
+    void this.player.check('music');
+  }
+
+  /** Keeps the playlist that the caregiver picked, and lists the music again. */
+  protected pickPlaylist(id: string): void {
+    if (id === '') {
+      return;
+    }
+    this.spotify.pickPlaylist(id);
+    void this.player.check('music');
+  }
+
+  /** Asks Spotify again which device Symple would play on. */
+  protected checkSpotifyPlayer(): void {
+    void this.spotifyMusic.checkDevice();
+  }
+
+  /**
+   * Sets where the music of the Mac app comes from. A song that plays from the other source is
+   * paused first, so two songs never play at once, and the music is listed again from the new one.
+   */
+  protected setMusicFrom(origin: MusicOrigin): void {
+    const before = this.sources.source('music');
+    this.musicFrom.set(origin);
+    if (
+      before !== null &&
+      before !== this.sources.source('music') &&
+      before.playing()?.paused === false
+    ) {
+      void before.pause().catch(() => undefined);
+    }
+    void this.player.check('music');
+  }
+
+  /**
+   * Reads the playlists of the Spotify account. When no playlist is picked yet, the first one is
+   * picked, so the list never shows a playlist as chosen that is not in use.
+   */
+  private async readPlaylists(): Promise<void> {
+    const read = ++this.playlistReads;
+    try {
+      const playlists = await this.spotifyApi.playlists();
+      if (read !== this.playlistReads) {
+        return;
+      }
+      this.playlists.set(playlists);
+      this.playlistsFailed.set(false);
+      const first = playlists.at(0);
+      if (this.spotify.playlist() === null && first !== undefined) {
+        this.pickPlaylist(first.id);
+      }
+    } catch {
+      if (read === this.playlistReads) {
+        this.playlistsFailed.set(this.playlists() === null);
+      }
+    }
   }
 
   protected setMode(value: string): void {

@@ -222,6 +222,16 @@ export class SpotifyAuth {
   /** Whether the last sign in did not finish, so the settings panel can say so. */
   readonly signInFailed = this.failed.asReadonly();
 
+  /** The stored id of the playlist that the caregiver picked, or null when none is picked. */
+  private readonly picked = signal(this.store.read(SPOTIFY_PLAYLIST_KEY));
+
+  /**
+   * The id of the playlist whose songs the Music board lists, or null when none is picked. It is
+   * kept here, beside the sign in, because Disconnect Spotify and a sign out of Symple remove it
+   * with the sign in, and the settings panel and the music source then both see that at once.
+   */
+  readonly playlist = this.picked.asReadonly();
+
   private access: AccessToken | null = null;
 
   /** The renewal under way. Every caller that asks for a token meanwhile waits for this one. */
@@ -346,8 +356,26 @@ export class SpotifyAuth {
   disconnect(): void {
     this.forget();
     this.store.remove(SPOTIFY_PLAYLIST_KEY);
+    this.picked.set(null);
     this.store.remove(SPOTIFY_SIGN_IN_KEY);
     this.failed.set(false);
+  }
+
+  /** Keeps the playlist that the caregiver picked in the settings panel, on this device only. */
+  pickPlaylist(id: string): void {
+    this.store.write(SPOTIFY_PLAYLIST_KEY, id);
+    this.picked.set(id);
+  }
+
+  /**
+   * Spotify refused an access token, as it does when the caregiver has taken the leave of Symple
+   * back on Spotify. The token is dropped when it is still the one in use, so the next call
+   * renews it, and a renewal that Spotify refuses then ends the sign in.
+   */
+  refused(token: string): void {
+    if (this.access?.token === token) {
+      this.access = null;
+    }
   }
 
   /** Drops the tokens and the account of the sign in that is kept, and removes the stored token. */

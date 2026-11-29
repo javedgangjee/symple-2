@@ -10,10 +10,13 @@
   @let listed = item();
   @if (listed) {
     <!-- An item cell is a line of a list: its name, a second line when it has one, and a sign while it plays. -->
+    <!-- The space between the two lines keeps the words apart in the text of the cell, so the -->
+    <!-- name for screen readers holds the text that is shown (WCAG 2.5.3). The lines lie in a flex -->
+    <!-- column, so the space is not drawn. -->
     <span class="lines">
       <span class="label">{{ label() }}</span>
       @if (listed.detail) {
-        <span class="detail">{{ listed.detail }}</span>
+        &ngsp;<span class="detail">{{ listed.detail }}</span>
       }
     </span>
     @if (listed.playing) {
