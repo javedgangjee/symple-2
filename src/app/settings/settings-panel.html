@@ -58,6 +58,12 @@
                   <path d="M16 9a5 5 0 0 1 0 6" />
                   <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />
                 }
+                @case ('music') {
+                  <!-- Lucide headphones, as on the home cell Music. -->
+                  <path
+                    d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"
+                  />
+                }
                 @case ('appearance') {
                   <!-- Lucide contrast. -->
                   <circle cx="12" cy="12" r="10" />
@@ -287,6 +293,46 @@
             </div>
           </div>
         </section>
+
+        <!-- The Mac app reads the songs, the photos and the videos from three folders of the Mac. -->
+        <!-- The category says what each folder holds, so the caregiver sees why a home cell is hidden. -->
+        @if (inMacApp) {
+          <section
+            role="tabpanel"
+            id="settings-pane-music"
+            aria-labelledby="settings-tab-music"
+            [hidden]="tab() !== 'music'"
+          >
+            <h3>Music</h3>
+            <div class="block">
+              <div class="set">
+                @if (folderCount('music'); as count) {
+                  <div class="row">
+                    <span class="what">Songs</span>
+                    <span class="val">{{ count }}</span>
+                  </div>
+                } @else {
+                  <p class="row notice">{{ folderEmpty('music') }}</p>
+                }
+              </div>
+            </div>
+            <div class="block">
+              <h4 class="set-title">Photos and video</h4>
+              <div class="set">
+                @for (kind of photosAndVideo; track kind) {
+                  @if (folderCount(kind); as count) {
+                    <div class="row">
+                      <span class="what">{{ kind === 'photos' ? 'Photos' : 'Video' }}</span>
+                      <span class="val">{{ count }}</span>
+                    </div>
+                  } @else {
+                    <p class="row notice">{{ folderEmpty(kind) }}</p>
+                  }
+                }
+              </div>
+            </div>
+          </section>
+        }
 
         <section
           role="tabpanel"

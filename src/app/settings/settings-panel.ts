@@ -16,6 +16,9 @@ import { Router } from '@angular/router';
 import { Auth } from '../auth/auth';
 import { BoardData } from '../boards/board-data';
 import { EditMode } from '../edit/edit-mode';
+import { IN_MAC_APP } from '../media/folder-media-source';
+import { MediaPlayer } from '../media/media-player';
+import { MediaKind } from '../media/media-source';
 import {
   DWELL_STYLES,
   DwellStyle,
@@ -33,19 +36,44 @@ import { SettingsOpen } from './settings-open';
 import { Stepper } from './stepper';
 
 /**
- * The six categories of the panel, in the order of the list.
+ * The categories of the panel, in the order of the list. Music is shown in the Mac app only, so
+ * the web app shows six.
  * The template draws the icon of each one by its id, because a Lucide icon can have several parts.
  */
 const TABS = [
   { id: 'boards', label: 'Boards' },
   { id: 'selection', label: 'Selection' },
   { id: 'speech', label: 'Speech' },
+  { id: 'music', label: 'Music' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'account', label: 'Account' },
   { id: 'about', label: 'About' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
+
+/**
+ * What the Music category says of each folder of the Mac: the name of the folder, what its
+ * items are called, and the file endings that Symple reads. The endings are those of
+ * electron/media.mjs.
+ */
+const FOLDERS: Readonly<
+  Record<MediaKind, { folder: string; one: string; many: string; endings: string }>
+> = {
+  music: {
+    folder: 'Music',
+    one: 'song',
+    many: 'songs',
+    endings: '.mp3, .m4a, .aac, .wav or .flac',
+  },
+  photos: {
+    folder: 'Pictures',
+    one: 'photo',
+    many: 'photos',
+    endings: '.jpg, .jpeg, .png, .gif or .webp',
+  },
+  video: { folder: 'Movies', one: 'video', many: 'videos', endings: '.mp4, .m4v, .mov or .webm' },
+};
 
 /** The category that the panel shows each time it opens. */
 const FIRST_TAB: TabId = 'boards';
@@ -120,7 +148,8 @@ const TAB_KEYS: Readonly<Record<string, (at: number) => number>> = {
   ArrowUp: (at) => at - 1,
   ArrowLeft: (at) => at - 1,
   Home: () => 0,
-  End: () => TABS.length - 1,
+  // One place before the first is the last, once the place wraps round the categories.
+  End: () => -1,
 };
 
 /**
@@ -146,13 +175,20 @@ export class SettingsPanel {
   private readonly router = inject(Router);
   private readonly boards = inject(BoardData);
   private readonly edit = inject(EditMode);
+  private readonly player = inject(MediaPlayer);
+  /** Whether this is the Mac app, which reads the media from the folders of the Mac. */
+  protected readonly inMacApp = inject(IN_MAC_APP);
   protected readonly boardSync = inject(BoardSyncState);
   protected readonly scan = inject(ScanSettings);
   protected readonly voice = inject(VoiceSettings);
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
-  protected readonly tabs = TABS;
+  /** The two kinds that the Music category tells of after the songs. */
+  protected readonly photosAndVideo = ['photos', 'video'] as const;
+
+  /** The categories of this app. */
+  protected readonly tabs = TABS.filter((item) => item.id !== 'music' || this.inMacApp);
   protected readonly modes = SELECTION_MODES;
   protected readonly modeLabels = MODE_LABELS;
   protected readonly dwellStyles = DWELL_STYLES;
@@ -184,10 +220,16 @@ export class SettingsPanel {
   constructor() {
     this.watchWidth();
 
-    // The panel opens on the first category each time.
+    // The panel opens on the first category each time. In the Mac app the folders are read
+    // again, so the Music category says what they hold now.
     effect(() => {
       if (this.state.isOpen()) {
-        untracked(() => this.tab.set(FIRST_TAB));
+        untracked(() => {
+          this.tab.set(FIRST_TAB);
+          if (this.inMacApp) {
+            void this.player.refresh();
+          }
+        });
       }
     });
 
@@ -270,7 +312,7 @@ export class SettingsPanel {
       return;
     }
     event.preventDefault();
-    const { id } = TABS[(to + TABS.length) % TABS.length];
+    const { id } = this.tabs[(to + this.tabs.length) % this.tabs.length];
     this.tab.set(id);
     this.focusTab(id);
   }
@@ -285,6 +327,19 @@ export class SettingsPanel {
       await this.router.navigateByUrl('/');
     }
     this.edit.start();
+  }
+
+  /** What a folder of the Mac holds, such as "8 songs in the Music folder", or null when it holds none. */
+  protected folderCount(kind: MediaKind): string | null {
+    const count = this.player.items(kind).length;
+    const { folder, one, many } = FOLDERS[kind];
+    return count === 0 ? null : `${count} ${count === 1 ? one : many} in the ${folder} folder`;
+  }
+
+  /** What the caregiver can do about a folder of the Mac that holds no items of its kind. */
+  protected folderEmpty(kind: MediaKind): string {
+    const { folder, many, endings } = FOLDERS[kind];
+    return `The ${folder} folder holds no ${many}. Put ${endings} files in the ${folder} folder of this Mac, or in a folder inside it.`;
   }
 
   protected setMode(value: string): void {

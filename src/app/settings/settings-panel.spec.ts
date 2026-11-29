@@ -1,9 +1,12 @@
-import { Component } from '@angular/core';
+import { Component, Provider } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AUTH_SOURCE } from '../auth/auth';
 import { FakeAuthSource } from '../auth/fake-auth-source';
 import { EditMode } from '../edit/edit-mode';
+import { FakeMediaSource } from '../media/fake-media-source';
+import { IN_MAC_APP } from '../media/folder-media-source';
+import { MEDIA_SOURCES } from '../media/media-source';
 import { SCAN_STORAGE_KEYS, ScanSettingValues, ScanSettings } from '../scan/scan-settings';
 import { FakeVoiceSource } from '../speech/fake-voice-source';
 import { VOICE_STORAGE_KEYS, VoiceSettings } from '../speech/voice-settings';
@@ -31,6 +34,7 @@ describe('SettingsPanel', () => {
     scan: Partial<ScanSettingValues> = {},
     voiceValues: Partial<VoiceValues> = {},
     email = FakeAuthSource.ACCOUNT.email,
+    providers: Provider[] = [],
   ): Promise<void> {
     auth = new FakeAuthSource();
     voice = new FakeVoiceSource();
@@ -40,6 +44,7 @@ describe('SettingsPanel', () => {
         provideRouter([{ path: '**', component: Blank }]),
         { provide: AUTH_SOURCE, useValue: auth },
         { provide: VOICE_SOURCE, useValue: voice },
+        ...providers,
       ],
     });
     auth.report({ id: FakeAuthSource.ACCOUNT.id, email });
@@ -52,6 +57,28 @@ describe('SettingsPanel', () => {
     await fixture.whenStable();
     element = fixture.nativeElement;
   }
+
+  /** Draws the panel of the Mac app and opens it, with the folders that the fake source holds. */
+  async function openInMac(media: FakeMediaSource): Promise<void> {
+    await open({}, {}, FakeAuthSource.ACCOUNT.email, [
+      { provide: IN_MAC_APP, useValue: true },
+      { provide: MEDIA_SOURCES, useValue: media },
+    ]);
+  }
+
+  /**
+   * The texts of the rows of the shown category. A row with a label and a value gives both, as
+   * "Songs: 8 songs in the Music folder", and a row of text alone gives its text.
+   */
+  const shownRows = () =>
+    Array.from(element.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) .row')).map(
+      (row) => {
+        const parts = Array.from(row.querySelectorAll('.what, .val'), (part) =>
+          part.textContent?.trim(),
+        );
+        return parts.length > 0 ? parts.join(': ') : row.textContent?.trim();
+      },
+    );
 
   /** The one element that matches a selector. The test fails when there is none. */
   function one<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -424,5 +451,49 @@ describe('SettingsPanel', () => {
     expect(state.isOpen()).toBe(false);
     expect(router.url).toBe('/');
     expect(edit.isOn()).toBe(true);
+  });
+
+  it('the Mac app has a Music category after Speech, and End still chooses About', async () => {
+    await openInMac(new FakeMediaSource());
+    expect(tabNames()).toEqual([
+      'Boards',
+      'Selection',
+      'Speech',
+      'Music',
+      'Appearance',
+      'Account',
+      'About',
+    ]);
+    await key(chosenTab(), 'End');
+    expect(chosenTab().textContent?.trim()).toBe('About');
+    await key(chosenTab(), 'ArrowDown');
+    expect(chosenTab().textContent?.trim()).toBe('Boards');
+  });
+
+  it('the Music category of the Mac app says what the three folders hold', async () => {
+    const media = new FakeMediaSource();
+    media.items.video = media.items.video.slice(0, 1);
+    await openInMac(media);
+    await showTab('Music');
+    expect(shownPanes()).toEqual(['Music']);
+    expect(shownRows()).toEqual([
+      'Songs: 8 songs in the Music folder',
+      'Photos: 8 photos in the Pictures folder',
+      'Video: 1 video in the Movies folder',
+    ]);
+  });
+
+  it('the Music category of the Mac app says which folders hold nothing', async () => {
+    const media = new FakeMediaSource();
+    media.items.music = [];
+    media.items.photos = [];
+    media.items.video = [];
+    await openInMac(media);
+    await showTab('Music');
+    expect(shownRows()).toEqual([
+      'The Music folder holds no songs. Put .mp3, .m4a, .aac, .wav or .flac files in the Music folder of this Mac, or in a folder inside it.',
+      'The Pictures folder holds no photos. Put .jpg, .jpeg, .png, .gif or .webp files in the Pictures folder of this Mac, or in a folder inside it.',
+      'The Movies folder holds no videos. Put .mp4, .m4v, .mov or .webm files in the Movies folder of this Mac, or in a folder inside it.',
+    ]);
   });
 });

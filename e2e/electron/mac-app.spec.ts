@@ -1,10 +1,38 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { cell, cellNames, focusedName, forStorage, pressTo, writeStored } from '../support/boards';
-import { APP_ADDRESS, signIn, startArguments, test } from './mac-app';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { WCAG_AA_TAGS } from '../support/axe';
+import {
+  THEMES,
+  cell,
+  cellNames,
+  cellsByGroup,
+  focusedName,
+  forStorage,
+  pressTo,
+  writeStored,
+  type StoredSettings,
+} from '../support/boards';
+import { drawnContrast } from '../support/contrast';
+import { endSpeech, spokenTexts, standInForSpeech } from '../support/speech';
+import {
+  APP_ADDRESS,
+  SAMPLE_FOLDER,
+  SAMPLE_MEDIA,
+  signIn,
+  startArguments,
+  test,
+  type MacApp,
+  type Start,
+} from './mac-app';
 
 // The cases of check A4 of specs/features/10-mac-app/validation.md, which is the end to end
-// tests of the Mac app. Each test starts its own copy of the Mac app.
+// tests of the Mac app, and the cases MA18 to MA28 of check A5 of
+// specs/features/14-music-photos-video/validation.md, which is the media in the Mac app. Each
+// test starts its own copy of the Mac app.
 
 const HOME_CELLS = ['My boards', 'Needs', 'Quick phrases', 'Keyboards'];
 const REPO_ADDRESS = 'https://github.com/javedgangjee/symple-2';
@@ -256,4 +284,446 @@ test('MA17: the page is refused every permission', async ({ start, signedInFolde
     notifications: await Notification.requestPermission(),
   }));
   expect(states).toEqual({ location: 'denied', notifications: 'denied' });
+});
+
+// The media in the Mac app. Each test starts the signed in Mac app on the made-up folders of
+// e2e/electron/media/, so no test reads the real folders of the Mac. The songs are silence.
+
+const SONGS = ['Song 1', 'Song 2', 'Song 3', 'Song 4', 'Song 5', 'Song 6'];
+const PHOTO_TILES = ['Previous photo', 'Next photo', 'Close', 'Exit'];
+const VIDEO_TILES = ['Play or pause', 'Back 10 seconds', 'Forward 10 seconds', 'Close', 'Exit'];
+/** A time of a song or a video moves on when it is at least this many seconds later. */
+const MOVES_ON = 0.3;
+
+/**
+ * Runs axe on the whole window and returns the rules that failed. axe opens a second page to put
+ * the results of the frames together, and the window of Electron cannot open one, so the old way
+ * of axe is used, which runs in the window alone. The window has no frames.
+ */
+async function axeViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(WCAG_AA_TAGS)
+    .setLegacyMode(true)
+    .analyze();
+  return results.violations;
+}
+
+/** What the audio element of the songs says of itself. */
+interface SongState {
+  /** The file that the element plays, as the end of its address. */
+  file: string;
+  duration: number;
+  time: number;
+  paused: boolean;
+}
+
+/**
+ * Starts the signed in Mac app on the made-up folders and waits for the home screen. The
+ * selection mode is `step`, the theme is the default one and there is no post click delay,
+ * unless the test asks for others.
+ * The settings are stored in the data folder that all the tests share, so each test stores all
+ * that it needs. With `speech`, the page has the stand-in for the Web Speech API.
+ */
+async function startWithMedia(
+  start: Start,
+  signedInFolder: string,
+  { stored = {}, speech = false }: { stored?: StoredSettings; speech?: boolean } = {},
+): Promise<MacApp> {
+  const macApp = await start(signedInFolder, 'canned', SAMPLE_MEDIA);
+  const { page } = macApp;
+  await expect(title(page)).toHaveText('Home');
+  if (speech) {
+    await standInForSpeech(page);
+  }
+  await page.evaluate(
+    writeStored,
+    forStorage({
+      selectionMode: 'step',
+      theme: 'blue',
+      dwellTime: 1000,
+      postClickDelay: 0,
+      ...stored,
+    }),
+  );
+  await page.reload();
+  await expect(title(page)).toHaveText('Home');
+  await expect(cell(page, 'Music')).toBeVisible();
+  return macApp;
+}
+
+/** What the audio element of the songs says of itself. */
+async function songState(page: Page): Promise<SongState> {
+  return page.locator('body > audio').evaluate((audio: HTMLAudioElement) => ({
+    file: decodeURIComponent(audio.src.split('/').at(-1) ?? ''),
+    duration: audio.duration,
+    time: audio.currentTime,
+    paused: audio.paused,
+  }));
+}
+
+/** Waits until the time of the song moves on from where it is now. */
+async function expectSongMovesOn(page: Page): Promise<void> {
+  const { time } = await songState(page);
+  await expect
+    .poll(async () => (await songState(page)).time, { timeout: 5000 })
+    .toBeGreaterThan(time + MOVES_ON);
+}
+
+/** The video of the video player. */
+const video = (page: Page) => page.locator('.stage video');
+
+/** What the video of the video player says of itself. */
+async function videoState(page: Page): Promise<{ time: number; paused: boolean }> {
+  return video(page).evaluate((element: HTMLVideoElement) => ({
+    time: element.currentTime,
+    paused: element.paused,
+  }));
+}
+
+/** Waits until the video plays and its time moves on from where it is now. */
+async function expectVideoMovesOn(page: Page): Promise<void> {
+  const { time } = await videoState(page);
+  await expect
+    .poll(async () => (await videoState(page)).time, { timeout: 5000 })
+    .toBeGreaterThan(time + MOVES_ON);
+  expect((await videoState(page)).paused).toBe(false);
+}
+
+/** The photo of the photo viewer. */
+const photo = (page: Page) => page.locator('.stage img');
+
+/** Waits until the photo viewer shows a photo that is drawn, with its name for screen readers. */
+async function expectPhoto(page: Page, name: string): Promise<void> {
+  await expect(photo(page)).toHaveAttribute('alt', name);
+  await expect
+    .poll(() => photo(page).evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+}
+
+/** Checks that the stage covers the whole window, and that no header, footer or tile is shown. */
+async function expectWholeWindow(page: Page): Promise<void> {
+  const cover = await page.locator('.stage').evaluate((stage) => {
+    const box = stage.getBoundingClientRect();
+    return { box: [box.left, box.top, box.width, box.height], window: [innerWidth, innerHeight] };
+  });
+  expect(cover.box).toEqual([0, 0, ...cover.window]);
+  await expect(page.locator('app-header')).toBeHidden();
+  await expect(page.locator('app-footer')).toBeHidden();
+  await expect(page.locator('main button')).toHaveCount(0);
+}
+
+/** Presses the switch keys in turn: Tab moves the highlight and Enter picks. */
+async function press(page: Page, ...keys: ('Tab' | 'Enter')[]): Promise<void> {
+  for (const key of keys) {
+    await page.keyboard.press(key);
+  }
+}
+
+/** Opens the Photos board from home and picks a photo, which opens the photo viewer. */
+async function openPhoto(page: Page, name: string): Promise<void> {
+  await pressTo(page, 'Photos', 'Photos');
+  if (name === 'Photo 7' || name === 'Photo 8') {
+    await cell(page, 'More').click();
+  }
+  await cell(page, name).click();
+  await expectPhoto(page, name);
+}
+
+/** Opens the Video board from home and picks Video 1, which opens the video player and plays it. */
+async function openVideo(page: Page): Promise<void> {
+  await pressTo(page, 'Video', 'Video');
+  await cell(page, 'Video 1').click();
+  await expect(video(page)).toHaveAttribute('aria-label', 'Video 1');
+  await expectVideoMovesOn(page);
+}
+
+test('MA18: the home screen has a third column with Music, Photos and Video', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  const groups = await cellsByGroup(page);
+  expect(groups).toHaveLength(3);
+  expect(groups[2]).toEqual(['Music', 'Photos', 'Video']);
+});
+
+test('MA19: in step mode Tab and Enter open Music and pick Song 2, which plays', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await press(page, 'Tab', 'Tab', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Column 3 of 3');
+  await press(page, 'Enter');
+  await expect.poll(() => focusedName(page)).toBe('Music');
+  await press(page, 'Enter');
+  await expect(title(page)).toHaveText('Music');
+  await expect.poll(async () => (await cellsByGroup(page))[1]).toEqual(SONGS);
+
+  // The scan starts again after the pick that opened the board, on its first column.
+  await expect.poll(() => focusedName(page)).toBe('Column 1 of 3');
+  await press(page, 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Column 2 of 3');
+  await press(page, 'Enter', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Song 2');
+  await press(page, 'Enter');
+  await expect.poll(async () => (await songState(page)).file).toBe('Song 2.m4a');
+  await expect.poll(async () => (await songState(page)).duration).toBeGreaterThan(0);
+  await expectSongMovesOn(page);
+  await expect(cell(page, 'Song 2')).toHaveAttribute('aria-current', 'true');
+});
+
+test('MA20: the song goes on when Back opens the home screen', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await pressTo(page, 'Music', 'Music');
+  await cell(page, 'Song 2').click();
+  await expectSongMovesOn(page);
+  await pressTo(page, 'Back', 'Home');
+  await expectSongMovesOn(page);
+  expect((await songState(page)).file).toBe('Song 2.m4a');
+});
+
+test('MA21: More shows Song 7, Song 8 and Previous page', async ({ start, signedInFolder }) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await pressTo(page, 'Music', 'Music');
+  await expect(cell(page, 'Previous page')).toHaveCount(0);
+  await cell(page, 'More').click();
+  await expect.poll(async () => (await cellsByGroup(page))[1]).toEqual(['Song 7', 'Song 8']);
+  await expect(cell(page, 'Previous page')).toBeVisible();
+});
+
+test('MA22: the song is paused while a phrase is spoken and goes on after it', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder, { speech: true });
+  await pressTo(page, 'Music', 'Music');
+  await cell(page, 'Song 2').click();
+  await expectSongMovesOn(page);
+  await pressTo(page, 'Back', 'Home');
+  await pressTo(page, 'Needs', 'Needs');
+
+  await cell(page, 'Help').click();
+  await expect.poll(() => spokenTexts(page)).toHaveLength(1);
+  await expect.poll(async () => (await songState(page)).paused).toBe(true);
+  // The stand-in speaks until the test ends it, so the song must stay where it is meanwhile.
+  const { time } = await songState(page);
+  await page.waitForTimeout(500);
+  expect((await songState(page)).time).toBe(time);
+
+  await endSpeech(page);
+  await expect.poll(async () => (await songState(page)).paused).toBe(false);
+  await expectSongMovesOn(page);
+});
+
+test('MA23: Photo 2 fills the window with its name for screen readers and no tile', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await openPhoto(page, 'Photo 2');
+  await expectWholeWindow(page);
+});
+
+test('MA23a: the first Enter shows the tiles over the photo, with the highlight on their row', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await openPhoto(page, 'Photo 2');
+  await press(page, 'Enter');
+  await expect.poll(() => cellNames(page)).toEqual(PHOTO_TILES);
+  await expectPhoto(page, 'Photo 2');
+  // The board has one row, so the scan has no step for the row and starts on its first tile.
+  await expect.poll(() => focusedName(page)).toBe('Previous photo');
+  expect(await page.locator('main .group').count()).toBe(1);
+});
+
+test('MA23b: Next photo in step mode shows Photo 3 and hides the tiles', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await openPhoto(page, 'Photo 2');
+  await press(page, 'Enter', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Next photo');
+  await press(page, 'Enter');
+  await expectPhoto(page, 'Photo 3');
+  await expect(page.locator('main button')).toHaveCount(0);
+});
+
+test('MA23c: Close hides the tiles and leaves the photo', async ({ start, signedInFolder }) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await openPhoto(page, 'Photo 2');
+  await press(page, 'Enter', 'Tab', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Close');
+  await press(page, 'Enter');
+  await expect(page.locator('main button')).toHaveCount(0);
+  await expectPhoto(page, 'Photo 2');
+});
+
+test('MA23d: Exit opens the Photos board', async ({ start, signedInFolder }) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await openPhoto(page, 'Photo 2');
+  await press(page, 'Enter', 'Tab', 'Tab', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Exit');
+  await press(page, 'Enter');
+  await expect(title(page)).toHaveText('Photos');
+  await expect(cell(page, 'Photo 1')).toBeVisible();
+});
+
+test('MA23e: the tiles over a white photo and a black photo pass axe and keep their labels readable in every theme', async ({
+  start,
+  signedInFolder,
+}) => {
+  test.setTimeout(120_000);
+  const { page } = await startWithMedia(start, signedInFolder);
+  // Photo 1 is white and Photo 2 is black.
+  for (const theme of THEMES) {
+    await page.evaluate(writeStored, forStorage({ theme }));
+    await page.reload();
+    await expect(title(page)).toHaveText('Home');
+    for (const name of ['Photo 1', 'Photo 2']) {
+      await openPhoto(page, name);
+      await press(page, 'Enter');
+      await expect.poll(() => cellNames(page)).toEqual(PHOTO_TILES);
+      // The tiles fade in. The checks read the colours once they have settled.
+      await page.waitForTimeout(400);
+      const where = `${name} in the theme ${theme}`;
+      expect(await axeViolations(page), where).toEqual([]);
+      const labels = (await drawnContrast(page, '.grid[data-overlay]')).filter((reading) =>
+        reading.what.startsWith('text'),
+      );
+      expect(labels.map((reading) => reading.what).sort(), where).toEqual(
+        PHOTO_TILES.map((tile) => `text "${tile}"`).sort(),
+      );
+      for (const reading of labels) {
+        expect(reading.ratio, `${reading.what} over ${where}`).toBeGreaterThanOrEqual(4.5);
+      }
+      // Exit opens the Photos board, and Back opens home.
+      await press(page, 'Tab', 'Tab', 'Tab', 'Enter');
+      await expect(title(page)).toHaveText('Photos');
+      await pressTo(page, 'Back', 'Home');
+    }
+  }
+  await page.evaluate(writeStored, forStorage({ theme: 'blue' }));
+});
+
+test('MA24: Next photo on Photo 8, the last photo, leaves Photo 8 and hides the tiles', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await openPhoto(page, 'Photo 8');
+  await press(page, 'Enter', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Next photo');
+  await press(page, 'Enter');
+  await expect(page.locator('main button')).toHaveCount(0);
+  await expectPhoto(page, 'Photo 8');
+});
+
+test('MA25: Video 1 fills the window and plays, and Forward 10 seconds jumps on', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await openVideo(page);
+  await expectWholeWindow(page);
+
+  await press(page, 'Enter');
+  await expect.poll(() => cellNames(page)).toEqual(VIDEO_TILES);
+  await press(page, 'Tab', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Forward 10 seconds');
+  await press(page, 'Enter');
+  await expect.poll(async () => (await videoState(page)).time).toBeGreaterThanOrEqual(10);
+  await expectVideoMovesOn(page);
+  await expect(page.locator('main button')).toHaveCount(0);
+});
+
+test('MA26: Exit leaves the video and opens the Video board, and no video plays', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await openVideo(page);
+  await press(page, 'Enter');
+  await expect.poll(() => cellNames(page)).toEqual(VIDEO_TILES);
+  await press(page, 'Tab', 'Tab', 'Tab', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Exit');
+  await press(page, 'Enter');
+  await expect(title(page)).toHaveText('Video');
+  await expect(cell(page, 'Video 1')).toBeVisible();
+  const playing = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('video')).filter((element) => !element.paused),
+  );
+  expect(playing).toHaveLength(0);
+});
+
+test('MA26a: in dwell mode a pointer that rests on the video shows the tiles', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder, {
+    stored: { selectionMode: 'dwell' },
+  });
+  await openVideo(page);
+  await expect(page.locator('main button')).toHaveCount(0);
+  const { width, height } = await page.evaluate(() => ({
+    width: innerWidth,
+    height: innerHeight,
+  }));
+  await page.mouse.move(width / 2 - 20, height / 3);
+  await page.mouse.move(width / 2, height / 3);
+  // The dwell time is one second.
+  await expect.poll(() => cellNames(page), { timeout: 5000 }).toEqual(VIDEO_TILES);
+});
+
+test('MA27: a file address outside the Music folder gets 404', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  // Outside.m4a lies beside the three made-up folders, so no file address may reach it.
+  const outside = join(SAMPLE_FOLDER, 'Outside.m4a');
+  const statuses = await page.evaluate(
+    async (addresses) =>
+      Promise.all(addresses.map(async (address) => (await fetch(address)).status)),
+    [
+      'app://symple/media/music/file/..%2FOutside.m4a',
+      'app://symple/media/music/file/%2e%2e/Outside.m4a',
+      'app://symple/media/music/file/../Outside.m4a',
+      `app://symple/media/music/file/${encodeURIComponent(outside)}`,
+      'app://symple/media/photos/file/..%2FMusic%2FSong%201.m4a',
+      'app://symple/media/music/file/Song%201.m4a',
+    ],
+  );
+  // The last address is a song of the Music folder, which is sent.
+  expect(statuses).toEqual([404, 404, 404, 404, 404, 200]);
+});
+
+test('MA28: with an empty Music folder home shows no cell Music and the settings say why', async ({
+  start,
+  signedInFolder,
+}) => {
+  const emptyMusic = await mkdtemp(join(tmpdir(), 'symple-no-music-'));
+  try {
+    const { page } = await start(signedInFolder, 'canned', { ...SAMPLE_MEDIA, music: emptyMusic });
+    await expect(title(page)).toHaveText('Home');
+    await page.evaluate(writeStored, forStorage({ selectionMode: 'step', theme: 'blue' }));
+    await page.reload();
+    await expect(cell(page, 'Photos')).toBeVisible();
+    expect((await cellsByGroup(page))[2]).toEqual(['Photos', 'Video']);
+    await expect(cell(page, 'Music')).toHaveCount(0);
+
+    await page.keyboard.press('Control+Comma');
+    await page.getByRole('tab', { name: 'Music' }).click();
+    await expect(
+      page.getByRole('tabpanel', { name: 'Music' }).getByText('The Music folder holds no songs.'),
+    ).toBeVisible();
+  } finally {
+    await rm(emptyMusic, { recursive: true, force: true });
+  }
 });

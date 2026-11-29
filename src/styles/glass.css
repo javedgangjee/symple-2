@@ -74,7 +74,8 @@ body {
   color: var(--overlay-light);
 }
 
-.grid[data-overlay] .cell app-icon {
+/* The rule names the cell element as well, so it wins over the rule of the cell for a bare icon. */
+.grid[data-overlay] app-cell .cell app-icon {
   padding: clamp(3px, 5cqmin, 14px);
   border-radius: 50%;
   background: var(--overlay-dark);

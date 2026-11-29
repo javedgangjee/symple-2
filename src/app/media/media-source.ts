@@ -12,7 +12,10 @@ export interface MediaItem {
   readonly label: string;
   /** A second line under the name, such as the album of a song. */
   readonly detail?: string;
-  /** The address that a photo or a video is drawn from. A song has none. */
+  /**
+   * The address that a photo or a video is drawn from. A song has one when the source plays its
+   * file in the page, as the folder source does, and none when another app plays it.
+   */
   readonly url?: string;
 }
 

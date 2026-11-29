@@ -2,20 +2,31 @@
 //
 // Usage: npm run mac:start
 //        electron . --user-data-dir=<folder>
+//        electron . --music-folder=<folder> --pictures-folder=<folder> --movies-folder=<folder>
 // The second form keeps the data of the app, which includes the sign in, in <folder>. The end to
 // end tests in e2e/electron/ use it, so they never touch the real sign in. With no folder given,
 // electron/data-folder.mjs says where the data is kept.
+// The third form reads the songs, the photos and the videos from the folders it names in place
+// of ~/Music, ~/Pictures and ~/Movies. Each of the three can be given alone. It only moves where
+// the media are read from. The end to end tests use it, so they never read the real folders.
 //
 // The window loads the build from app://symple/, and electron/files.mjs says which file answers
-// an address. The page gets nothing from Electron: it has no preload script and no Node access.
+// an address. The addresses under app://symple/media/<kind>/ give the media of the Mac instead,
+// and electron/media.mjs says which. The page gets nothing from Electron: it has no preload
+// script and no Node access.
 // Nothing here stops the Mac or its display from sleeping. The caregiver sets the sleep times in
 // the settings of the Mac.
 
 import { app, BrowserWindow, Menu, net, protocol, screen, session, shell } from 'electron';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { dataFolderFor } from './data-folder.mjs';
 import { APP_ORIGIN, APP_SCHEME, fileFor } from './files.mjs';
+import { listMedia, mediaFileFor, mediaFolders, mediaRequest, rangeOf, typeOf } from './media.mjs';
 
 // The folder that `ng build` writes. The packaged app holds it at the same place.
 const BUILD_FOLDER = join(app.getAppPath(), 'dist', 'symple', 'browser');
@@ -41,14 +52,74 @@ function isHttps(address) {
   }
 }
 
-/** Answers every request under the scheme `app` with a file of the build, or with 404. */
-function serveBuild() {
+/** The answer to an address that has no file. */
+function notFound() {
+  return new Response('Not found', { status: 404 });
+}
+
+/**
+ * Answers every request under the scheme `app`. An address under app://symple/media/<kind>/
+ * gets the list of a kind or one of its files from `folders`, and any other address gets a file
+ * of the build. Each gets 404 when there is nothing to send.
+ */
+function serveApp(folders) {
   protocol.handle(APP_SCHEME, (request) => {
+    const media = mediaRequest(request.url);
+    if (media === null) {
+      return notFound();
+    }
+    if (media !== undefined) {
+      return media.list ? sendList(folders, media.kind) : sendMedia(folders, media.kind, request);
+    }
     const file = fileFor(BUILD_FOLDER, request.url);
     if (file === undefined) {
-      return new Response('Not found', { status: 404 });
+      return notFound();
     }
     return net.fetch(pathToFileURL(file).href);
+  });
+}
+
+/** Sends the items of a kind as JSON. The list is read again for each request, so it is never stale. */
+async function sendList(folders, kind) {
+  const items = await listMedia(folders[kind], kind);
+  return Response.json(items, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+/**
+ * Sends a file of a kind, or 404 when the address names no file that may be sent. A request
+ * with a Range header gets that part of the file with the status 206, which is how the page
+ * jumps to a later part of a song or a video. `net.fetch` of a file address sends the whole file
+ * whatever the request asks, so the file is read here.
+ */
+async function sendMedia(folders, kind, request) {
+  const file = await mediaFileFor(folders, request.url);
+  if (file === undefined) {
+    return notFound();
+  }
+  let size;
+  try {
+    ({ size } = await stat(file));
+  } catch {
+    // The file went between the two looks at it.
+    return notFound();
+  }
+  const headers = { 'Content-Type': typeOf(kind, file), 'Accept-Ranges': 'bytes' };
+  const range = rangeOf(request.headers.get('Range'), size);
+  if (range === 'unsatisfiable') {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  }
+  const { start, end } = range ?? { start: 0, end: size - 1 };
+  const body =
+    request.method === 'HEAD' || size === 0
+      ? null
+      : Readable.toWeb(createReadStream(file, { start, end }));
+  return new Response(body, {
+    status: range === undefined ? 200 : 206,
+    headers: {
+      ...headers,
+      'Content-Length': String(end - start + 1),
+      ...(range !== undefined && { 'Content-Range': `bytes ${start}-${end}/${size}` }),
+    },
   });
 }
 
@@ -160,9 +231,13 @@ function bringToFront(window) {
 
 // The scheme must be registered before the app is ready. `standard` gives the addresses a host
 // and relative paths, and `secure` gives the page what an `https` page has, which Firebase Auth
-// needs to keep the sign in in IndexedDB.
+// needs to keep the sign in in IndexedDB. `stream` lets an audio or a video element play a file
+// of the scheme as it arrives, and ask for a later part of it.
 protocol.registerSchemesAsPrivileged([
-  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  {
+    scheme: APP_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+  },
 ]);
 
 // Lets the page play sound before any key press or click. Whether this also lifts the silence of
@@ -179,6 +254,16 @@ if (dataFolder !== undefined) {
   app.setPath('userData', dataFolder);
 }
 
+// The folders that the songs, the photos and the videos are read from.
+const folders = mediaFolders({
+  home: homedir(),
+  asked: {
+    music: app.commandLine.getSwitchValue('music-folder'),
+    photos: app.commandLine.getSwitchValue('pictures-folder'),
+    video: app.commandLine.getSwitchValue('movies-folder'),
+  },
+});
+
 // Only one copy runs. A second start ends at once and the first copy shows its window.
 if (app.requestSingleInstanceLock()) {
   let window;
@@ -193,7 +278,7 @@ if (app.requestSingleInstanceLock()) {
   // This must not be a top level `await`. Electron is ready only after this module has run to its
   // end, so the module would wait for itself.
   app.whenReady().then(() => {
-    serveBuild();
+    serveApp(folders);
     refusePermissions();
     setMenu();
     window = openWindow();
