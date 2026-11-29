@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { LocalStore } from '../storage/local-store';
 import { MediaItem, MediaKind, MediaSource, NowPlaying } from './media-source';
 import { SpotifyApi, SpotifyDevice, SpotifyError, SpotifySong } from './spotify-api';
@@ -81,6 +81,18 @@ interface SongsRead {
 }
 
 /**
+ * What the last read of the songs of a playlist found: songs that can be played, no such songs,
+ * or a fault, so the songs could not be read.
+ */
+export type SongsFound = 'songs' | 'none' | 'failed';
+
+/** What a read of the songs of a playlist found, and the playlist it read. */
+interface SongsSeen {
+  readonly playlist: string;
+  readonly found: SongsFound;
+}
+
+/**
  * Picks the device that Symple plays on, as the reference project does: the one that is active,
  * or else the first of the list. It gives null for an empty list.
  */
@@ -97,7 +109,8 @@ export function pickDevice(devices: readonly SpotifyDevice[]): SpotifyDevice | n
  * with at least one song is picked, and a device is found. `list` gives the songs only when all
  * four hold. The devices are asked for at most every `DEVICE_FRESH_MS`, and the songs of the
  * playlist at most every `SONGS_FRESH_MS`, so the many listings of the home screen and the board
- * guard cost few calls.
+ * guard cost few calls. The source keeps what the last read of the songs found, so the settings
+ * panel can say when the playlist has no songs that can be played or cannot be read.
  *
  * A call that plays, pauses or skips rejects when it fails, so the player opens the home screen.
  * When it failed because the device has gone, the source then knows of no device, and `list`
@@ -120,6 +133,20 @@ export class SpotifyMediaSource implements MediaSource {
    * check, and null when no device was found. The settings panel shows it.
    */
   readonly device = this.found.asReadonly();
+
+  private readonly seen = signal<SongsSeen | null>(null);
+
+  /**
+   * What the last read of the songs of the picked playlist found, so the settings panel can say
+   * why Music is hidden. It is null while Spotify is not connected, while no playlist is picked,
+   * and until the playlist now picked has been read, so a change of playlist, Disconnect Spotify
+   * and a sign out of Symple each take it away at once.
+   */
+  readonly songsFound = computed<SongsFound | null>(() => {
+    const seen = this.seen();
+    const playlist = this.auth.playlist();
+    return seen !== null && this.auth.connected() && playlist === seen.playlist ? seen.found : null;
+  });
 
   private deviceRead: DeviceRead | null = null;
   private songsRead: SongsRead | null = null;
@@ -244,6 +271,24 @@ export class SpotifyMediaSource implements MediaSource {
   }
 
   /**
+   * Reads the songs of the picked playlist, so `songsFound` says what it holds. The settings panel
+   * calls this when the Music category opens and when a playlist is picked. A read that found
+   * songs within `SONGS_FRESH_MS`, or one that is under way, is shared, so the panel makes no
+   * extra call. A read that found no songs is made again, so songs that the caregiver has just
+   * added to the playlist in Spotify are seen at once. A read that failed is not kept, so it is
+   * made again too. With no sign in or no playlist it asks Spotify nothing. It never rejects.
+   */
+  async checkSongs(): Promise<void> {
+    const playlist = this.auth.playlist();
+    if (!this.auth.connected() || playlist === null) {
+      return;
+    }
+    const seen = this.seen();
+    const again = seen?.playlist === playlist && seen.found === 'none';
+    await this.songsOf(playlist, again).catch(() => undefined);
+  }
+
+  /**
    * The device to play on. A read that started within `DEVICE_FRESH_MS` is shared, unless a fresh
    * one is asked for. A read that fails counts as no device. It never rejects.
    */
@@ -273,22 +318,33 @@ export class SpotifyMediaSource implements MediaSource {
 
   /**
    * The songs of a playlist. A read of the same playlist that started within `SONGS_FRESH_MS` is
-   * shared. A read that fails is not kept, so the next listing tries again.
+   * shared, unless a fresh one is asked for. A read that fails is not kept, so the next listing
+   * tries again. What the read found is noted for `songsFound` when no later read has started.
    */
-  private songsOf(playlist: string): Promise<SpotifySong[]> {
+  private songsOf(playlist: string, fresh = false): Promise<SpotifySong[]> {
     const now = Date.now();
     const last = this.songsRead;
-    if (last !== null && last.playlist === playlist && now - last.at < SONGS_FRESH_MS) {
+    if (!fresh && last !== null && last.playlist === playlist && now - last.at < SONGS_FRESH_MS) {
       return last.answer;
     }
     const answer = this.api.songs(playlist);
     const read = { playlist, at: now, answer };
     this.songsRead = read;
-    answer.catch(() => {
-      if (this.songsRead === read) {
-        this.songsRead = null;
-      }
-    });
+    // Until the new read ends, what an older read found is not said.
+    this.seen.set(null);
+    void answer.then(
+      (songs) => {
+        if (this.songsRead === read) {
+          this.seen.set({ playlist, found: songs.length > 0 ? 'songs' : 'none' });
+        }
+      },
+      () => {
+        if (this.songsRead === read) {
+          this.songsRead = null;
+          this.seen.set({ playlist, found: 'failed' });
+        }
+      },
+    );
     return answer;
   }
 

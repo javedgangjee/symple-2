@@ -267,6 +267,22 @@ export class SettingsPanel {
     return device?.name ?? 'None found';
   });
 
+  /**
+   * The line under the playlist when its songs cannot be used, or null. The source says nothing
+   * while Spotify is not connected or no playlist is picked, and the template shows the line only
+   * for an account that is not known to be free.
+   */
+  protected readonly songsNotice = computed(() => {
+    switch (this.spotifyMusic.songsFound()) {
+      case 'none':
+        return 'This playlist has no songs that Symple can play. Pick another playlist.';
+      case 'failed':
+        return 'The songs of this playlist could not be read from Spotify.';
+      default:
+        return null;
+    }
+  });
+
   /** Counts the reads of the playlists, so an answer that comes after a later read is dropped. */
   private playlistReads = 0;
 
@@ -305,12 +321,14 @@ export class SettingsPanel {
       });
     });
 
-    // While Spotify is connected, opening the Music category reads the playlists of the account
-    // and asks Spotify which device Symple would play on, so the caregiver sees a fault at setup.
+    // While Spotify is connected, opening the Music category reads the playlists of the account,
+    // reads the songs of the picked playlist and asks Spotify which device Symple would play on,
+    // so the caregiver sees a fault at setup.
     effect(() => {
       if (this.state.isOpen() && this.tab() === 'music' && this.spotify.connected()) {
         untracked(() => {
           void this.readPlaylists();
+          void this.spotifyMusic.checkSongs();
           void this.spotifyMusic.checkDevice();
         });
       }
@@ -429,12 +447,16 @@ export class SettingsPanel {
     void this.player.check('music');
   }
 
-  /** Keeps the playlist that the caregiver picked, and lists the music again. */
+  /**
+   * Keeps the playlist that the caregiver picked, reads its songs, so the category can say when
+   * it has none, and lists the music again. The listing shares the read of the songs.
+   */
   protected pickPlaylist(id: string): void {
     if (id === '') {
       return;
     }
     this.spotify.pickPlaylist(id);
+    void this.spotifyMusic.checkSongs();
     void this.player.check('music');
   }
 

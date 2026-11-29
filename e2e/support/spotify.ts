@@ -8,7 +8,8 @@ import { standInForSpeech } from './speech';
  * Spotify gets a canned reply here, or is aborted and noted, and the `test` object of this file
  * fails a test that made such a call. The canned Spotify holds one account named Test User, the
  * playlists Favourites with Song 1 to Song 8 and Empty with no songs, and one device named
- * This Mac. A test can change it: a free account, no device, the song that plays.
+ * This Mac. A test can change it: a free account, no device, songs that cannot be read, the
+ * song that plays.
  *
  * It answers the sign in page, the token call and the calls of the Spotify service. The sign in
  * page sends the browser back to the return address with a code and the `state` value it was
@@ -131,6 +132,12 @@ export class CannedSpotify {
   /** The devices of the account. A test empties it to stand for a Spotify app that was closed. */
   devices: { id: string; name: string }[] = [{ ...THIS_MAC }];
 
+  /**
+   * The status that the songs call of every playlist answers with, such as 500, or null when it
+   * answers with the songs. A test sets it to stand for a playlist that Spotify does not give.
+   */
+  songsStatus: number | null = null;
+
   /** The song that plays, or null when nothing plays. A test sets it to stand for Spotify moving on. */
   nowPlaying: CannedNowPlaying | null = null;
 
@@ -246,7 +253,11 @@ export class CannedSpotify {
       });
     } else if (method === 'GET' && playlist !== undefined) {
       const songs = PLAYLIST_SONGS[playlist];
-      if (songs === undefined) {
+      if (this.songsStatus !== null) {
+        await this.json(route, this.songsStatus, {
+          error: { status: this.songsStatus, message: 'The playlist cannot be read.' },
+        });
+      } else if (songs === undefined) {
         await this.json(route, 404, { error: { status: 404, message: 'Not found.' } });
       } else {
         // The shape of 2026, with `items` and `item`, which the reference project reads.

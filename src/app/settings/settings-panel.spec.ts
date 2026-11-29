@@ -608,6 +608,13 @@ describe('SettingsPanel', () => {
         if (path === '/me') {
           return Response.json({ id: 'test-user', display_name: 'Test User', product });
         }
+        const songs = PLAYLIST_SONGS[path.replace('/playlists/', '')];
+        if (path.startsWith('/playlists/') && songs !== undefined && songsStatus === null) {
+          return Response.json({ items: { items: songs.map((item) => ({ item })), next: null } });
+        }
+        if (path.startsWith('/playlists/') && songsStatus !== null) {
+          return new Response(null, { status: songsStatus });
+        }
         return new Response(null, { status: 404 });
       });
       await open({}, {}, FakeAuthSource.ACCOUNT.email, [
@@ -623,11 +630,24 @@ describe('SettingsPanel', () => {
       { id: 'p-empty', name: 'Empty' },
     ];
 
+    /** The songs of each playlist, as Spotify gives them. A playlist that is not here answers 404. */
+    const PLAYLIST_SONGS: Readonly<Record<string, readonly object[]>> = {
+      'p-fav': [{ type: 'track', id: 's-1', uri: 'spotify:track:s-1', name: 'Song 1' }],
+      'p-empty': [],
+    };
+
     /** The devices that Spotify gives. A test empties the list to stand for no Spotify app. */
     let devices: { id: string; name: string; is_active: boolean }[];
 
+    /** The status that the songs call of every playlist answers with, or null when it answers with the songs. */
+    let songsStatus: number | null;
+
+    const NO_SONGS = 'This playlist has no songs that Symple can play. Pick another playlist.';
+    const SONGS_FAILED = 'The songs of this playlist could not be read from Spotify.';
+
     beforeEach(() => {
       devices = [{ id: 'd-mac', name: 'This Mac', is_active: false }];
+      songsStatus = null;
     });
 
     /** The list of playlists, as its options. */
@@ -728,6 +748,53 @@ describe('SettingsPanel', () => {
       devices = [{ id: 'd-mac', name: 'This Mac', is_active: false }];
       await press('Check again');
       await expectRows(['Spotify account: Test User', 'Playlist', 'Spotify player: This Mac']);
+    });
+
+    it('F3d: with the playlist Empty picked the category says that it has no songs to play, and Favourites takes the line away', async () => {
+      await openMusic('premium', 'p-empty');
+      await expectRows([
+        'Spotify account: Test User',
+        'Playlist',
+        NO_SONGS,
+        'Spotify player: This Mac',
+      ]);
+      await choose('#settings-playlist', 'p-fav');
+      await expectRows(['Spotify account: Test User', 'Playlist', 'Spotify player: This Mac']);
+      await choose('#settings-playlist', 'p-empty');
+      await expectRows([
+        'Spotify account: Test User',
+        'Playlist',
+        NO_SONGS,
+        'Spotify player: This Mac',
+      ]);
+      await press('Disconnect Spotify');
+      expect(shownRows()).toEqual(['Spotify account: Not connected']);
+    });
+
+    it('F3e: when the songs of the picked playlist cannot be read the category says so, and reads them again when it opens', async () => {
+      songsStatus = 500;
+      await openMusic('premium');
+      await expectRows([
+        'Spotify account: Test User',
+        'Playlist',
+        SONGS_FAILED,
+        'Spotify player: This Mac',
+      ]);
+      songsStatus = null;
+      await showTab('Speech');
+      await showTab('Music');
+      await expectRows(['Spotify account: Test User', 'Playlist', 'Spotify player: This Mac']);
+    });
+
+    it('a free account with the playlist Empty picked shows no line on the songs', async () => {
+      await openMusic('free', 'p-empty');
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(shownRows()).not.toContain(NO_SONGS);
+        expect(shownRows()).toContain(
+          'Spotify Premium is needed to play music in Symple, and this account does not have it.',
+        );
+      });
     });
 
     it('the Mac app shows the same Spotify rows after Music from', async () => {

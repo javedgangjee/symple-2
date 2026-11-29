@@ -25,7 +25,8 @@ import {
 } from './support/spotify';
 
 // The cases SP1 to SP13 of check A6 of specs/features/14-music-photos-video/validation.md, which
-// is Spotify with canned replies. Each page answers every call to Spotify with the canned Spotify
+// is Spotify with canned replies, and the cases F3f and F3g of check A8, which is a playlist with
+// no songs. Each page answers every call to Spotify with the canned Spotify
 // of e2e/support/spotify.ts, so no test reaches Spotify.
 
 const title = (page: Page) => page.locator('h1');
@@ -37,6 +38,8 @@ const playerRow = (page: Page) =>
   musicPane(page).locator('.row').filter({ hasText: 'Spotify player' }).locator('.val');
 
 const NO_PLAYER = 'No Spotify player found. Open Spotify on this computer to play music';
+const NO_SONGS = 'This playlist has no songs that Symple can play. Pick another playlist.';
+const SONGS_FAILED = 'The songs of this playlist could not be read from Spotify.';
 
 /** The settings of the scanning cases, as the scanning tests store them. */
 const SCANNING = {
@@ -321,6 +324,53 @@ test('SP13: with no device the category says so, and Check again finds This Mac'
   // The home screen behind the panel still shows no cell Music before the panel is closed.
   await expect(cell(page, 'Music')).toHaveCount(0);
 
+  await closeSettings(page);
+  await expect(cell(page, 'Music')).toBeVisible();
+});
+
+test('F3f: with the playlist Empty picked the Music category says so, and home shows no cell Music', async ({
+  page,
+  spotify,
+}) => {
+  await openWithSpotify(page, '/', 'Home', { stored: { selectionMode: 'step' }, connected: true });
+  await expect(cell(page, 'Music')).toBeVisible();
+  await openMusicSettings(page);
+  await expect(playerRow(page)).toHaveText(THIS_MAC.name);
+  await expect(musicPane(page).getByText(NO_SONGS)).toHaveCount(0);
+  await playlistList(page).selectOption({ label: 'Empty' });
+  await expect(musicPane(page).getByText(NO_SONGS)).toBeVisible();
+  await expect(musicPane(page).getByText(SONGS_FAILED)).toHaveCount(0);
+  await closeSettings(page);
+  await expect(cell(page, 'Music')).toHaveCount(0);
+
+  // The line shows when the category opens with Empty picked, with no visit to the home screen.
+  await openWithSpotify(page, '/board/needs', 'Needs', {
+    stored: { selectionMode: 'step' },
+    connected: true,
+    playlist: EMPTY,
+  });
+  await openMusicSettings(page);
+  await expect(musicPane(page).getByText(NO_SONGS)).toBeVisible();
+  expect(spotify.playerCalls).toEqual([]);
+});
+
+test('F3g: when the songs of the picked playlist cannot be read the Music category says so, until they can', async ({
+  page,
+  spotify,
+}) => {
+  spotify.songsStatus = 500;
+  await openWithSpotify(page, '/', 'Home', { stored: { selectionMode: 'step' }, connected: true });
+  await expect(cell(page, 'Music')).toHaveCount(0);
+  await openMusicSettings(page);
+  await expect(musicPane(page).getByText(SONGS_FAILED)).toBeVisible();
+  await expect(musicPane(page).getByText(NO_SONGS)).toHaveCount(0);
+  await expect(playerRow(page)).toHaveText(THIS_MAC.name);
+
+  // Spotify gives the songs again, and the caregiver opens the Music category again.
+  spotify.songsStatus = null;
+  await panel(page).getByRole('tab', { name: 'Speech', exact: true }).click();
+  await panel(page).getByRole('tab', { name: 'Music', exact: true }).click();
+  await expect(musicPane(page).getByText(SONGS_FAILED)).toHaveCount(0);
   await closeSettings(page);
   await expect(cell(page, 'Music')).toBeVisible();
 });

@@ -215,6 +215,80 @@ describe('SpotifyMediaSource', () => {
     expect(api.calls.at(-1)).toEqual({ kind: 'songs', playlist: 'p-empty' });
   });
 
+  it('F3a: says what the last read of the songs of the picked playlist found', async () => {
+    const source = make();
+    expect(source.songsFound()).toBeNull();
+    await source.list('music');
+    expect(source.songsFound()).toBe('songs');
+
+    auth.playlist.set('p-empty');
+    await source.list('music');
+    expect(source.songsFound()).toBe('none');
+
+    // A playlist whose songs call fails, here with 404.
+    auth.playlist.set('p-gone');
+    await source.list('music');
+    expect(source.songsFound()).toBe('failed');
+  });
+
+  it('F3b: what the songs read found follows a change of playlist, a disconnect and a sign out', async () => {
+    const source = make();
+    auth.playlist.set('p-empty');
+    await source.list('music');
+    expect(source.songsFound()).toBe('none');
+
+    // Another playlist has not been read yet, so nothing is known of it.
+    auth.playlist.set('p-fav');
+    expect(source.songsFound()).toBeNull();
+    auth.playlist.set('p-empty');
+    expect(source.songsFound()).toBe('none');
+
+    // Disconnect Spotify and a sign out of Symple remove the sign in and the playlist.
+    auth.connected.set(false);
+    expect(source.songsFound()).toBeNull();
+    auth.connected.set(true);
+    auth.playlist.set(null);
+    expect(source.songsFound()).toBeNull();
+  });
+
+  it(`F3c: the check of the panel shares a read that found songs for ${SONGS_FRESH_MS} ms, and reads a playlist with no songs again at once`, async () => {
+    const source = make();
+    await source.checkSongs();
+    expect(source.songsFound()).toBe('songs');
+    await source.checkSongs();
+    await source.list('music');
+    expect(api.count('songs')).toBe(1);
+
+    auth.playlist.set('p-empty');
+    await source.checkSongs();
+    expect(source.songsFound()).toBe('none');
+    expect(api.count('songs')).toBe(2);
+
+    // The caregiver adds songs to the playlist in Spotify and opens the Music category again.
+    api.songsOf['p-empty'] = SONGS.slice(0, 2);
+    await source.checkSongs();
+    expect(source.songsFound()).toBe('songs');
+    expect(api.count('songs')).toBe(3);
+    expect(labels(await source.list('music'))).toEqual(['Song 1', 'Song 2']);
+    expect(api.count('songs')).toBe(3);
+
+    // A read that failed is not kept, so the next check reads again.
+    auth.playlist.set('p-gone');
+    await source.checkSongs();
+    expect(source.songsFound()).toBe('failed');
+    await source.checkSongs();
+    expect(api.count('songs')).toBe(5);
+
+    // With no sign in or no playlist the check asks Spotify nothing.
+    const before = api.calls.length;
+    auth.playlist.set(null);
+    await source.checkSongs();
+    auth.playlist.set('p-fav');
+    auth.connected.set(false);
+    await source.checkSongs();
+    expect(api.calls).toHaveLength(before);
+  });
+
   it('notices within a few seconds that the device has gone', async () => {
     const source = make();
     expect(await source.list('music')).toHaveLength(8);

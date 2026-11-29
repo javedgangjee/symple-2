@@ -406,6 +406,10 @@
                     </span>
                   }
                 </div>
+                <!-- The songs are read when the category opens and when a playlist is picked. -->
+                @if (songsNotice(); as notice) {
+                  <p class="row notice">{{ notice }}</p>
+                }
                 <!-- The check runs when the category opens, and again at a press on Check again. -->
                 <div class="row">
                   <span class="what">Spotify player</span>
