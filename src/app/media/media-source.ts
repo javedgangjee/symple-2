@@ -1,0 +1,85 @@
+import { InjectionToken, Signal } from '@angular/core';
+
+/** The kinds of media. Each has a board of its own. */
+export const MEDIA_KINDS = ['music', 'photos', 'video'] as const;
+export type MediaKind = (typeof MEDIA_KINDS)[number];
+
+/** One song, one photo or one video. */
+export interface MediaItem {
+  /** The id that the source gives the item. It is unique among the items of its kind. */
+  readonly id: string;
+  /** The name that the cell shows. */
+  readonly label: string;
+  /** A second line under the name, such as the album of a song. */
+  readonly detail?: string;
+  /** The address that a photo or a video is drawn from. A song has none. */
+  readonly url?: string;
+}
+
+/** The song that a source plays, and whether it is paused. */
+export interface NowPlaying {
+  readonly id: string;
+  readonly paused: boolean;
+}
+
+/**
+ * Lists the items of one kind and plays the songs. The folders of the Mac and Spotify are the
+ * sources for now. The screens never call a source directly. They use the `MediaPlayer` service.
+ */
+export interface MediaSource {
+  /**
+   * The items of a kind, in the order that the board shows them. The list is empty when the
+   * kind cannot be used now, for example when the folder holds no file or Spotify has no
+   * device. The promise never rejects.
+   */
+  list(kind: MediaKind): Promise<readonly MediaItem[]>;
+
+  /** The song that plays, as far as the source knows, or null when none does. */
+  readonly playing: Signal<NowPlaying | null>;
+
+  /**
+   * Plays the song at an index of a list from its start. The next song of the list follows
+   * when it ends. The promise rejects when the source can no longer play, for example because
+   * its device has gone. The same holds for the four calls below.
+   */
+  play(items: readonly MediaItem[], index: number): Promise<void>;
+
+  /** Pauses the song that plays. */
+  pause(): Promise<void>;
+
+  /** Goes on with the song that is paused. */
+  resume(): Promise<void>;
+
+  /** Plays the next song of the list. On the last song it does nothing. */
+  next(): Promise<void>;
+
+  /** Plays the song before. On the first song it does nothing. */
+  previous(): Promise<void>;
+
+  /**
+   * Keeps `playing` up to date while the Music board is on show, for a source that must ask a
+   * service which song plays. It returns the call that ends the watch.
+   */
+  watch(): () => void;
+
+  /**
+   * Says that Symple starts or stops speaking a phrase. A source that makes the sound itself
+   * pauses its song for the length of the phrase.
+   */
+  quiet(on: boolean): void;
+}
+
+/** Says which source a kind uses now. The answer can change while the app runs. */
+export interface MediaSources {
+  /** The source of a kind, or null when this app has none for it. */
+  source(kind: MediaKind): MediaSource | null;
+}
+
+/**
+ * The media sources in use. The app config provides the real ones, and the unit tests provide
+ * a fake. With nothing provided no kind has a source, so no media cell is shown.
+ */
+export const MEDIA_SOURCES = new InjectionToken<MediaSources>('MEDIA_SOURCES', {
+  providedIn: 'root',
+  factory: () => ({ source: () => null }),
+});
