@@ -58,6 +58,7 @@ import {
   NAMED_SIZES,
   Tile,
   VIEWER_BOARDS,
+  mediaKindOf,
 } from './board-data';
 
 /** One cell as the screen draws it, with what its edit buttons need. */
@@ -227,12 +228,7 @@ export class BoardScreen {
    */
   private readonly mediaKind = computed<MediaKind | null>(() => {
     const board = this.board();
-    if (!board) {
-      return null;
-    }
-    const listed = board.groups.find((group) => group.media !== undefined)?.media;
-    const viewed = (['photos', 'video'] as const).find((kind) => VIEWER_BOARDS[kind] === board.id);
-    return listed ?? (board.overlay ? viewed : undefined) ?? null;
+    return board ? mediaKindOf(board) : null;
   });
 
   /**

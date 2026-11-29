@@ -179,6 +179,17 @@ export interface Board {
   readonly groups: readonly Group[];
 }
 
+/**
+ * The kind of media that a board needs, or null for a board that needs none. A media board has a
+ * group with the field `media`, and an overlay board shows the kind that `VIEWER_BOARDS` names
+ * for it.
+ */
+export function mediaKindOf(board: Board): MediaKind | null {
+  const listed = board.groups.find((group) => group.media !== undefined)?.media;
+  const viewed = (['photos', 'video'] as const).find((kind) => VIEWER_BOARDS[kind] === board.id);
+  return listed ?? (board.overlay ? viewed : undefined) ?? null;
+}
+
 /** A cell as `boards.json` writes it: the id of its tile, and its size. */
 export interface CellRecord {
   readonly tile: string;

@@ -19,8 +19,8 @@ import {
 } from './support/scan';
 import { VOICE_A, VOICE_B, spokenWithVoice } from './support/speech';
 
-/** The six categories of the panel, in the order of the list. */
-const TABS = ['Boards', 'Selection', 'Speech', 'Appearance', 'Account', 'About'] as const;
+/** The seven categories of the panel, in the order of the list. */
+const TABS = ['Boards', 'Selection', 'Speech', 'Music', 'Appearance', 'Account', 'About'] as const;
 type TabName = (typeof TABS)[number];
 
 const SAMPLE = 'Hello. This is my voice.';

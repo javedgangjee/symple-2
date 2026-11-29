@@ -14,6 +14,10 @@
 // an address. The addresses under app://symple/media/<kind>/ give the media of the Mac instead,
 // and electron/media.mjs says which. The page gets nothing from Electron: it has no preload
 // script and no Node access.
+// Spotify returns to symple://spotify-callback after the sign in, and macOS hands that address to
+// the app. The window then loads app://symple/spotify-callback with the answer, and
+// electron/callback.mjs says which address that is. electron-builder.yml registers the scheme in
+// the Info.plist of the installed app, so a start from the repo cannot finish the sign in.
 // Nothing here stops the Mac or its display from sleeping. The caregiver sets the sleep times in
 // the settings of the Mac.
 
@@ -24,6 +28,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
+import { windowAddressFor } from './callback.mjs';
 import { dataFolderFor } from './data-folder.mjs';
 import { APP_ORIGIN, APP_SCHEME, fileFor } from './files.mjs';
 import { listMedia, mediaFileFor, mediaFolders, mediaRequest, rangeOf, typeOf } from './media.mjs';
@@ -160,8 +165,12 @@ function setMenu() {
   );
 }
 
-/** Opens the one window of the app, at its usual size or the size of the screen if that is smaller. */
-function openWindow() {
+/**
+ * Opens the one window of the app, at its usual size or the size of the screen if that is smaller.
+ * It loads `firstAddress`, which is the home screen unless macOS started the app with an answer
+ * of Spotify.
+ */
+function openWindow(firstAddress) {
   const screenSize = screen.getPrimaryDisplay().workAreaSize;
   const window = new BrowserWindow({
     width: Math.min(WINDOW_SIZE.width, screenSize.width),
@@ -177,7 +186,7 @@ function openWindow() {
   });
   keepInsideApp(window.webContents);
   bringBackAfterCrash(window.webContents);
-  window.loadURL(START_ADDRESS);
+  window.loadURL(firstAddress);
   return window;
 }
 
@@ -267,10 +276,29 @@ const folders = mediaFolders({
 // Only one copy runs. A second start ends at once and the first copy shows its window.
 if (app.requestSingleInstanceLock()) {
   let window;
+  // The answer of Spotify that came before the window was open, which the window loads first.
+  let firstAnswer;
   app.on('second-instance', () => {
     if (window !== undefined) {
       bringToFront(window);
     }
+  });
+  // macOS hands the app each address under symple://. It can do so before the app is ready, when
+  // the address is what started the app, so the listener is added here and not once the app is
+  // ready. An address that is not the answer of Spotify is ignored. The end to end tests of the
+  // Mac app send this event themselves, so it stays a plain listener on `app`.
+  app.on('open-url', (event, address) => {
+    event.preventDefault();
+    const answer = windowAddressFor(address);
+    if (answer === undefined) {
+      return;
+    }
+    if (window === undefined) {
+      firstAnswer = answer;
+      return;
+    }
+    window.loadURL(answer);
+    bringToFront(window);
   });
   // Closing the window quits the app, which is not the habit of a Mac app with several windows.
   app.on('window-all-closed', () => app.quit());
@@ -281,7 +309,7 @@ if (app.requestSingleInstanceLock()) {
     serveApp(folders);
     refusePermissions();
     setMenu();
-    window = openWindow();
+    window = openWindow(firstAnswer ?? START_ADDRESS);
   });
 } else {
   app.quit();

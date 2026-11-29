@@ -19,6 +19,7 @@ import { EditMode } from '../edit/edit-mode';
 import { IN_MAC_APP } from '../media/folder-media-source';
 import { MediaPlayer } from '../media/media-player';
 import { MediaKind } from '../media/media-source';
+import { SpotifyAuth } from '../media/spotify-auth';
 import {
   DWELL_STYLES,
   DwellStyle,
@@ -32,12 +33,11 @@ import { BoardSyncState } from '../sync/board-sync-state';
 import { VOICE_RANGES, VoiceSettings } from '../speech/voice-settings';
 import { VOICE_SOURCE } from '../speech/voice-source';
 import { THEME_NAMES, Theme, ThemeName } from '../theme/theme';
-import { SettingsOpen } from './settings-open';
+import { SettingsCategory, SettingsOpen } from './settings-open';
 import { Stepper } from './stepper';
 
 /**
- * The categories of the panel, in the order of the list. Music is shown in the Mac app only, so
- * the web app shows six.
+ * The categories of the panel, in the order of the list. Both apps show all seven.
  * The template draws the icon of each one by its id, because a Lucide icon can have several parts.
  */
 const TABS = [
@@ -48,7 +48,7 @@ const TABS = [
   { id: 'appearance', label: 'Appearance' },
   { id: 'account', label: 'Account' },
   { id: 'about', label: 'About' },
-] as const;
+] as const satisfies readonly { id: SettingsCategory; label: string }[];
 
 type TabId = (typeof TABS)[number]['id'];
 
@@ -178,6 +178,8 @@ export class SettingsPanel {
   private readonly player = inject(MediaPlayer);
   /** Whether this is the Mac app, which reads the media from the folders of the Mac. */
   protected readonly inMacApp = inject(IN_MAC_APP);
+  /** The sign in to Spotify, which the Music category starts, shows and ends. */
+  protected readonly spotify = inject(SpotifyAuth);
   protected readonly boardSync = inject(BoardSyncState);
   protected readonly scan = inject(ScanSettings);
   protected readonly voice = inject(VoiceSettings);
@@ -187,8 +189,8 @@ export class SettingsPanel {
   /** The two kinds that the Music category tells of after the songs. */
   protected readonly photosAndVideo = ['photos', 'video'] as const;
 
-  /** The categories of this app. */
-  protected readonly tabs = TABS.filter((item) => item.id !== 'music' || this.inMacApp);
+  /** The categories of the panel. */
+  protected readonly tabs = TABS;
   protected readonly modes = SELECTION_MODES;
   protected readonly modeLabels = MODE_LABELS;
   protected readonly dwellStyles = DWELL_STYLES;
@@ -217,18 +219,28 @@ export class SettingsPanel {
   /** The email address of the account, or nothing when the account has none. */
   protected readonly email = computed(() => this.auth.account()?.email ?? null);
 
+  /**
+   * Whether Connect Spotify was pressed in the Mac app. The sign in then goes on in the default
+   * browser, so the panel says where to finish it.
+   */
+  protected readonly inBrowser = signal(false);
+
   constructor() {
     this.watchWidth();
 
-    // The panel opens on the first category each time. In the Mac app the folders are read
-    // again, so the Music category says what they hold now.
+    // The panel opens on the first category each time, unless the opener asks for another, as
+    // the return from the sign in to Spotify asks for Music. In the Mac app the folders are read
+    // again, so the Music category says what they hold now. The Spotify account is read when it
+    // is not known yet, as after a reload.
     effect(() => {
       if (this.state.isOpen()) {
         untracked(() => {
-          this.tab.set(FIRST_TAB);
+          this.tab.set(this.state.category() ?? FIRST_TAB);
+          this.inBrowser.set(false);
           if (this.inMacApp) {
             void this.player.refresh();
           }
+          void this.spotify.readAccount();
         });
       }
     });
@@ -340,6 +352,21 @@ export class SettingsPanel {
   protected folderEmpty(kind: MediaKind): string {
     const { folder, many, endings } = FOLDERS[kind];
     return `The ${folder} folder holds no ${many}. Put ${endings} files in the ${folder} folder of this Mac, or in a folder inside it.`;
+  }
+
+  /**
+   * Starts the sign in to Spotify. The web app leaves for the sign in page of Spotify and comes
+   * back to /spotify-callback. The Mac app opens the page in the default browser.
+   */
+  protected async connectSpotify(): Promise<void> {
+    this.inBrowser.set(this.inMacApp);
+    await this.spotify.connect();
+  }
+
+  /** Removes the sign in to Spotify and the picked playlist from this device. */
+  protected disconnectSpotify(): void {
+    this.inBrowser.set(false);
+    this.spotify.disconnect();
   }
 
   protected setMode(value: string): void {

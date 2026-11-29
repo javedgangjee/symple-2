@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BoardStore } from '../boards/board-store';
+import { SpotifyAuth } from '../media/spotify-auth';
 
 /** The address of the sign in screen. */
 export const SIGN_IN_URL = '/sign-in';
@@ -73,7 +74,7 @@ function sameAccount(a: Account | null, b: Account | null): boolean {
 /**
  * Gives the screens the signed in account and the sign in and sign out requests.
  * When the account goes away, whether the caregiver signed out or Firebase ended the session,
- * it removes the stored boards and opens the sign in screen.
+ * it removes the stored boards and the sign in to Spotify, and opens the sign in screen.
  */
 @Injectable({ providedIn: 'root' })
 export class Auth {
@@ -81,6 +82,7 @@ export class Auth {
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly boards = inject(BoardStore);
+  private readonly spotify = inject(SpotifyAuth);
   private readonly current = signal<Account | null>(null, { equal: sameAccount });
 
   /**
@@ -124,6 +126,8 @@ export class Auth {
         // A second account on this device must never see or upload the boards of the first.
         // The account is already null, so the board sync saves nothing for this change.
         this.boards.forget();
+        // The Spotify account of the caregiver who signed out must not play for the next one.
+        this.spotify.disconnect();
       }
       this.presumed.set(false);
       this.writeFlag(account !== null);

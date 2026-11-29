@@ -7,6 +7,13 @@ import { EditMode } from '../edit/edit-mode';
 import { FakeMediaSource } from '../media/fake-media-source';
 import { IN_MAC_APP } from '../media/folder-media-source';
 import { MEDIA_SOURCES } from '../media/media-source';
+import {
+  SIGN_IN_PAGE,
+  SPOTIFY_PLAYLIST_KEY,
+  SPOTIFY_REFRESH_TOKEN_KEY,
+  SignInPage,
+} from '../media/spotify-auth';
+import { SPOTIFY_TOKEN_ADDRESS } from '../media/spotify-config';
 import { SCAN_STORAGE_KEYS, ScanSettingValues, ScanSettings } from '../scan/scan-settings';
 import { FakeVoiceSource } from '../speech/fake-voice-source';
 import { VOICE_STORAGE_KEYS, VoiceSettings } from '../speech/voice-settings';
@@ -172,12 +179,20 @@ describe('SettingsPanel', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
-  it('PA1 and PA23: the panel opens as a dialog named Settings with six tabs, on Boards, which is the first', async () => {
+  it('PA1 and PA23: the panel opens as a dialog named Settings with seven tabs, on Boards, which is the first', async () => {
     await open();
     expect(dialog().open).toBe(true);
     const title = dialog().getAttribute('aria-labelledby');
     expect(title && one(`#${title}`).textContent?.trim()).toBe('Settings');
-    expect(tabNames()).toEqual(['Boards', 'Selection', 'Speech', 'Appearance', 'Account', 'About']);
+    expect(tabNames()).toEqual([
+      'Boards',
+      'Selection',
+      'Speech',
+      'Music',
+      'Appearance',
+      'Account',
+      'About',
+    ]);
     expect(chosenTab().textContent?.trim()).toBe('Boards');
     expect(shownPanes()).toEqual(['Boards']);
     expect(document.activeElement).toBe(chosenTab());
@@ -478,6 +493,7 @@ describe('SettingsPanel', () => {
     expect(shownPanes()).toEqual(['Music']);
     expect(shownRows()).toEqual([
       'Songs: 8 songs in the Music folder',
+      'Spotify account: Not connected',
       'Photos: 8 photos in the Pictures folder',
       'Video: 1 video in the Movies folder',
     ]);
@@ -492,8 +508,97 @@ describe('SettingsPanel', () => {
     await showTab('Music');
     expect(shownRows()).toEqual([
       'The Music folder holds no songs. Put .mp3, .m4a, .aac, .wav or .flac files in the Music folder of this Mac, or in a folder inside it.',
+      'Spotify account: Not connected',
       'The Pictures folder holds no photos. Put .jpg, .jpeg, .png, .gif or .webp files in the Pictures folder of this Mac, or in a folder inside it.',
       'The Movies folder holds no videos. Put .mp4, .m4v, .mov or .webm files in the Movies folder of this Mac, or in a folder inside it.',
     ]);
+  });
+
+  describe('the Spotify part of the Music category', () => {
+    /** The addresses that Connect Spotify sent the page to. */
+    let gone: string[];
+    const page: SignInPage = {
+      address: () => 'https://symple-aac.com/',
+      go: (address) => gone.push(address),
+    };
+
+    /**
+     * Opens the panel of the web app on Music. With `product` given, Spotify is connected and
+     * answers with an account of that kind. With none, Spotify is not connected.
+     */
+    async function openMusic(product?: 'premium' | 'free'): Promise<void> {
+      gone = [];
+      if (product !== undefined) {
+        localStorage.setItem(SPOTIFY_REFRESH_TOKEN_KEY, 'rt-1');
+        localStorage.setItem(SPOTIFY_PLAYLIST_KEY, 'playlist-1');
+      }
+      vi.spyOn(window, 'fetch').mockImplementation(async (input) =>
+        String(input) === SPOTIFY_TOKEN_ADDRESS
+          ? Response.json({ access_token: 'access-1', expires_in: 3600 })
+          : Response.json({ id: 'test-user', display_name: 'Test User', product }),
+      );
+      await open({}, {}, FakeAuthSource.ACCOUNT.email, [{ provide: SIGN_IN_PAGE, useValue: page }]);
+      await showTab('Music');
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('the web app shows Connect Spotify, and no folder lines, when Spotify is not connected', async () => {
+      await openMusic();
+      expect(shownPanes()).toEqual(['Music']);
+      expect(shownRows()).toEqual(['Spotify account: Not connected']);
+      expect(button('Connect Spotify')).toBeDefined();
+      expect(button('Disconnect Spotify')).toBeUndefined();
+    });
+
+    it('Connect Spotify sends the page to the sign in page of Spotify', async () => {
+      await openMusic();
+      await press('Connect Spotify');
+      await vi.waitFor(() => expect(gone).toHaveLength(1));
+      expect(gone[0]).toMatch(/^https:\/\/accounts\.spotify\.com\/authorize\?/);
+      expect(new URL(gone[0]).searchParams.get('redirect_uri')).toBe(
+        'https://symple-aac.com/spotify-callback',
+      );
+    });
+
+    it('a connected account shows its name and Disconnect Spotify, which removes the sign in', async () => {
+      await openMusic('premium');
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(shownRows()).toEqual(['Spotify account: Test User']);
+      });
+      await press('Disconnect Spotify');
+      expect(localStorage.getItem(SPOTIFY_REFRESH_TOKEN_KEY)).toBeNull();
+      expect(localStorage.getItem(SPOTIFY_PLAYLIST_KEY)).toBeNull();
+      expect(shownRows()).toEqual(['Spotify account: Not connected']);
+      expect(button('Connect Spotify')).toBeDefined();
+    });
+
+    it('a free account is told that Spotify Premium is needed', async () => {
+      await openMusic('free');
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(shownRows()).toEqual([
+          'Spotify account: Test User',
+          'Spotify Premium is needed to play music in Symple, and this account does not have it.',
+        ]);
+      });
+    });
+
+    it('the panel opens on Music when the opener asks for it', async () => {
+      await open();
+      state.close();
+      await fixture.whenStable();
+      state.open('music');
+      await fixture.whenStable();
+      expect(chosenTab().textContent?.trim()).toBe('Music');
+      expect(shownPanes()).toEqual(['Music']);
+      // The next opening with no category asked for is on Boards again.
+      state.close();
+      await fixture.whenStable();
+      state.open();
+      await fixture.whenStable();
+      expect(chosenTab().textContent?.trim()).toBe('Boards');
+    });
   });
 });

@@ -294,16 +294,17 @@
           </div>
         </section>
 
-        <!-- The Mac app reads the songs, the photos and the videos from three folders of the Mac. -->
-        <!-- The category says what each folder holds, so the caregiver sees why a home cell is hidden. -->
-        @if (inMacApp) {
-          <section
-            role="tabpanel"
-            id="settings-pane-music"
-            aria-labelledby="settings-tab-music"
-            [hidden]="tab() !== 'music'"
-          >
-            <h3>Music</h3>
+        <!-- Both apps play music from Spotify, and the category connects it. The Mac app also reads -->
+        <!-- the songs, the photos and the videos from three folders of the Mac, and the category says -->
+        <!-- what each folder holds, so the caregiver sees why a home cell is hidden. -->
+        <section
+          role="tabpanel"
+          id="settings-pane-music"
+          aria-labelledby="settings-tab-music"
+          [hidden]="tab() !== 'music'"
+        >
+          <h3>Music</h3>
+          @if (inMacApp) {
             <div class="block">
               <div class="set">
                 @if (folderCount('music'); as count) {
@@ -316,6 +317,45 @@
                 }
               </div>
             </div>
+          }
+          <div class="block">
+            <h4 class="set-title">Spotify</h4>
+            <div class="set">
+              <!-- Connect and Disconnect are buttons with an outline, as Sign out is, at the end of the row of the account. -->
+              <div class="row">
+                <span class="what">Spotify account</span>
+                <span class="end">
+                  @if (spotify.connected()) {
+                    <span class="val">{{ spotify.account()?.name ?? 'Connected' }}</span>
+                    <button class="action" type="button" (click)="disconnectSpotify()">
+                      Disconnect Spotify
+                    </button>
+                  } @else {
+                    <span class="val">Not connected</span>
+                    <button class="action" type="button" (click)="connectSpotify()">
+                      Connect Spotify
+                    </button>
+                  }
+                </span>
+              </div>
+              @if (spotify.connected() && spotify.account()?.premium === false) {
+                <p class="row notice">
+                  Spotify Premium is needed to play music in Symple, and this account does not have
+                  it.
+                </p>
+              }
+              @if (!spotify.connected() && inBrowser()) {
+                <p class="row notice">
+                  Sign in to Spotify in the browser. Symple opens again when the sign in is done.
+                </p>
+              } @else if (!spotify.connected() && spotify.signInFailed()) {
+                <p class="row notice">
+                  The sign in to Spotify did not finish. Press Connect Spotify to try again.
+                </p>
+              }
+            </div>
+          </div>
+          @if (inMacApp) {
             <div class="block">
               <h4 class="set-title">Photos and video</h4>
               <div class="set">
@@ -331,8 +371,8 @@
                 }
               </div>
             </div>
-          </section>
-        }
+          }
+        </section>
 
         <section
           role="tabpanel"

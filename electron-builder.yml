@@ -36,6 +36,14 @@ publish: null
 # unsigned app.
 forceCodeSigning: true
 
+# The app takes the addresses under symple://. Spotify returns to symple://spotify-callback after
+# the sign in, and macOS hands that address to the installed app. electron-builder writes the
+# scheme into Info.plist, which is how macOS knows of it, and scripts/check-mac.mjs checks it.
+protocols:
+  - name: Symple
+    schemes:
+      - symple
+
 mac:
   # electron-builder turns the picture into the icon file of the Mac.
   icon: electron/icon.png
