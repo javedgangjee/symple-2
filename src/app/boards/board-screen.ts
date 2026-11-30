@@ -704,10 +704,17 @@ export class BoardScreen {
     }
   }
 
-  /** Opens a board. A picked cell and the Open button of edit mode both end here. */
+  /**
+   * Opens a board. A picked cell and the Open button of edit mode both end here.
+   * The home board opens at the address of the home screen, which the list of Back already holds
+   * when the session started at home. The list is then cut back to home, so a later Back never
+   * returns to a board that was open before, such as the photo viewer that Exit leaves.
+   */
   protected open(boardId: string): void {
     this.tell('');
-    void this.router.navigate(['/board', boardId]);
+    void (boardId === HOME_BOARD_ID
+      ? this.router.navigateByUrl('/')
+      : this.router.navigate(['/board', boardId]));
   }
 
   /** Goes to the previous board. The Back cell and the Go back button of edit mode both end here. */
@@ -784,9 +791,9 @@ export class BoardScreen {
 
   /**
    * The photo or the video on show cannot be drawn, for example because the Mac app cannot decode
-   * it. The screen goes back to the Photos or the Video board, as Exit does, and tells screen
-   * readers why. The item is left out when that board lists its items again, so it is not offered
-   * again until the app starts again.
+   * it. The screen goes back to the Photos or the Video board and tells screen readers why. The
+   * item is left out when that board lists its items again, so it is not offered again until the
+   * app starts again.
    */
   protected onStageError(): void {
     const shown = this.stage();

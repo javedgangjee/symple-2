@@ -2138,7 +2138,8 @@
     "style": "stage",
     "icon": "lucide:log-out",
     "action": {
-      "type": "back"
+      "type": "open",
+      "board": "home"
     }
   }
 ]

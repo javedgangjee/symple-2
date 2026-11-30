@@ -569,14 +569,14 @@ test('MA23c: Close hides the tiles and leaves the photo', async ({ start, signed
   await expectPhoto(page, 'Photo 2');
 });
 
-test('MA23d: Exit opens the Photos board', async ({ start, signedInFolder }) => {
+test('MA23d: Exit opens the home screen', async ({ start, signedInFolder }) => {
   const { page } = await startWithMedia(start, signedInFolder);
   await openPhoto(page, 'Photo 2');
   await press(page, 'Enter', 'Tab', 'Tab', 'Tab');
   await expect.poll(() => focusedName(page)).toBe('Exit');
   await press(page, 'Enter');
-  await expect(title(page)).toHaveText('Photos');
-  await expect(cell(page, 'Photo 1')).toBeVisible();
+  await expect(title(page)).toHaveText('Home');
+  await expect(cell(page, 'Photos')).toBeVisible();
 });
 
 test('MA23e: the tiles over a white photo and a black photo pass axe and keep their labels readable in every theme', async ({
@@ -607,10 +607,9 @@ test('MA23e: the tiles over a white photo and a black photo pass axe and keep th
       for (const reading of labels) {
         expect(reading.ratio, `${reading.what} over ${where}`).toBeGreaterThanOrEqual(4.5);
       }
-      // Exit opens the Photos board, and Back opens home.
+      // Exit opens home.
       await press(page, 'Tab', 'Tab', 'Tab', 'Enter');
-      await expect(title(page)).toHaveText('Photos');
-      await pressTo(page, 'Back', 'Home');
+      await expect(title(page)).toHaveText('Home');
     }
   }
   await page.evaluate(writeStored, forStorage({ theme: 'blue' }));
@@ -647,7 +646,7 @@ test('MA25: Video 1 fills the window and plays, and Forward 10 seconds jumps on'
   await expect(page.locator('main button')).toHaveCount(0);
 });
 
-test('MA26: Exit leaves the video and opens the Video board, and no video plays', async ({
+test('MA26: Exit leaves the video and opens the home screen, and no video plays', async ({
   start,
   signedInFolder,
 }) => {
@@ -658,8 +657,8 @@ test('MA26: Exit leaves the video and opens the Video board, and no video plays'
   await press(page, 'Tab', 'Tab', 'Tab', 'Tab');
   await expect.poll(() => focusedName(page)).toBe('Exit');
   await press(page, 'Enter');
-  await expect(title(page)).toHaveText('Video');
-  await expect(cell(page, 'Video 1')).toBeVisible();
+  await expect(title(page)).toHaveText('Home');
+  await expect(cell(page, 'Video')).toBeVisible();
   const playing = await page.evaluate(() =>
     Array.from(document.querySelectorAll('video')).filter((element) => !element.paused),
   );
