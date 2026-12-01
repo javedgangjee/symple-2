@@ -113,6 +113,7 @@ This version is a rewrite of SYMPLE, which Javed Gangjee built at the SpeakYourM
 3. **Few, large targets.** Each added cell costs the user scan time and accuracy, so each one has to justify its place.
 4. **Activities share one home screen.** Messaging, music, video, photos, games and home control sit in the same grid as speech and are reached the same way. Speech may take more cells because it is used most and most urgently.
 5. **Setup belongs to the caregiver, use belongs to the user.** Configuration stays out of the primary user's path.
+6. **Nothing is shown that does not work.** The primary user never sees a cell, an app or a feature that cannot be used on that device at that moment. A cell is hidden until what it opens works, for example until the caregiver has connected the service behind it. The caregiver is told what is missing in the settings panel. Added on 2026-11-28.
 
 ## Accessibility & Inclusion
 

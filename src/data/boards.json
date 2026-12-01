@@ -22,6 +22,19 @@
             "tile": "keyboards"
           }
         ]
+      },
+      {
+        "cells": [
+          {
+            "tile": "home-music"
+          },
+          {
+            "tile": "home-photos"
+          },
+          {
+            "tile": "home-video"
+          }
+        ]
       }
     ]
   },
@@ -1197,6 +1210,152 @@
           {
             "tile": "key-clear",
             "size": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "music",
+    "title": "Music",
+    "locked": true,
+    "groups": [
+      {
+        "cells": [
+          {
+            "tile": "back"
+          },
+          {
+            "tile": "media-toggle"
+          },
+          {
+            "tile": "media-next-song"
+          },
+          {
+            "tile": "media-previous-song"
+          }
+        ]
+      },
+      {
+        "cells": [],
+        "media": "music"
+      },
+      {
+        "cells": [
+          {
+            "tile": "media-previous-page"
+          },
+          {
+            "tile": "media-more"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "photos",
+    "title": "Photos",
+    "locked": true,
+    "groups": [
+      {
+        "cells": [
+          {
+            "tile": "back"
+          }
+        ]
+      },
+      {
+        "cells": [],
+        "media": "photos"
+      },
+      {
+        "cells": [
+          {
+            "tile": "media-previous-page"
+          },
+          {
+            "tile": "media-more"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "photo-viewer",
+    "title": "Photo",
+    "layout": "rows",
+    "locked": true,
+    "overlay": true,
+    "groups": [
+      {
+        "cells": [
+          {
+            "tile": "media-previous-photo"
+          },
+          {
+            "tile": "media-next-photo"
+          },
+          {
+            "tile": "overlay-close"
+          },
+          {
+            "tile": "overlay-exit"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "video",
+    "title": "Video",
+    "locked": true,
+    "groups": [
+      {
+        "cells": [
+          {
+            "tile": "back"
+          }
+        ]
+      },
+      {
+        "cells": [],
+        "media": "video"
+      },
+      {
+        "cells": [
+          {
+            "tile": "media-previous-page"
+          },
+          {
+            "tile": "media-more"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "video-player",
+    "title": "Video player",
+    "layout": "rows",
+    "locked": true,
+    "overlay": true,
+    "groups": [
+      {
+        "cells": [
+          {
+            "tile": "media-toggle"
+          },
+          {
+            "tile": "media-back-10"
+          },
+          {
+            "tile": "media-forward-10"
+          },
+          {
+            "tile": "overlay-close"
+          },
+          {
+            "tile": "overlay-exit"
           }
         ]
       }

@@ -1,9 +1,21 @@
-import { Component } from '@angular/core';
+import { Component, Provider, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AUTH_SOURCE } from '../auth/auth';
 import { FakeAuthSource } from '../auth/fake-auth-source';
 import { EditMode } from '../edit/edit-mode';
+import { FakeMediaSource } from '../media/fake-media-source';
+import { IN_MAC_APP } from '../media/folder-media-source';
+import { MEDIA_SOURCES, MediaSources } from '../media/media-source';
+import {
+  SIGN_IN_PAGE,
+  SPOTIFY_PLAYLIST_KEY,
+  SPOTIFY_REFRESH_TOKEN_KEY,
+  SignInPage,
+  SpotifyAuth,
+} from '../media/spotify-auth';
+import { SPOTIFY_API_ADDRESS, SPOTIFY_TOKEN_ADDRESS } from '../media/spotify-config';
+import { MUSIC_FROM_KEY, MusicFrom } from '../media/spotify-media-source';
 import { SCAN_STORAGE_KEYS, ScanSettingValues, ScanSettings } from '../scan/scan-settings';
 import { FakeVoiceSource } from '../speech/fake-voice-source';
 import { VOICE_STORAGE_KEYS, VoiceSettings } from '../speech/voice-settings';
@@ -31,6 +43,7 @@ describe('SettingsPanel', () => {
     scan: Partial<ScanSettingValues> = {},
     voiceValues: Partial<VoiceValues> = {},
     email = FakeAuthSource.ACCOUNT.email,
+    providers: Provider[] = [],
   ): Promise<void> {
     auth = new FakeAuthSource();
     voice = new FakeVoiceSource();
@@ -40,6 +53,7 @@ describe('SettingsPanel', () => {
         provideRouter([{ path: '**', component: Blank }]),
         { provide: AUTH_SOURCE, useValue: auth },
         { provide: VOICE_SOURCE, useValue: voice },
+        ...providers,
       ],
     });
     auth.report({ id: FakeAuthSource.ACCOUNT.id, email });
@@ -52,6 +66,28 @@ describe('SettingsPanel', () => {
     await fixture.whenStable();
     element = fixture.nativeElement;
   }
+
+  /** Draws the panel of the Mac app and opens it, with the folders that the fake source holds. */
+  async function openInMac(media: FakeMediaSource): Promise<void> {
+    await open({}, {}, FakeAuthSource.ACCOUNT.email, [
+      { provide: IN_MAC_APP, useValue: true },
+      { provide: MEDIA_SOURCES, useValue: media },
+    ]);
+  }
+
+  /**
+   * The texts of the rows of the shown category. A row with a label and a value gives both, as
+   * "Songs: 8 songs in the Music folder", and a row of text alone gives its text.
+   */
+  const shownRows = () =>
+    Array.from(element.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) .row')).map(
+      (row) => {
+        const parts = Array.from(row.querySelectorAll('.what, .val'), (part) =>
+          part.textContent?.trim(),
+        );
+        return parts.length > 0 ? parts.join(': ') : row.textContent?.trim();
+      },
+    );
 
   /** The one element that matches a selector. The test fails when there is none. */
   function one<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -145,12 +181,20 @@ describe('SettingsPanel', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
-  it('PA1 and PA23: the panel opens as a dialog named Settings with six tabs, on Boards, which is the first', async () => {
+  it('PA1 and PA23: the panel opens as a dialog named Settings with seven tabs, on Boards, which is the first', async () => {
     await open();
     expect(dialog().open).toBe(true);
     const title = dialog().getAttribute('aria-labelledby');
     expect(title && one(`#${title}`).textContent?.trim()).toBe('Settings');
-    expect(tabNames()).toEqual(['Boards', 'Selection', 'Speech', 'Appearance', 'Account', 'About']);
+    expect(tabNames()).toEqual([
+      'Boards',
+      'Selection',
+      'Speech',
+      'Music',
+      'Appearance',
+      'Account',
+      'About',
+    ]);
     expect(chosenTab().textContent?.trim()).toBe('Boards');
     expect(shownPanes()).toEqual(['Boards']);
     expect(document.activeElement).toBe(chosenTab());
@@ -424,5 +468,375 @@ describe('SettingsPanel', () => {
     expect(state.isOpen()).toBe(false);
     expect(router.url).toBe('/');
     expect(edit.isOn()).toBe(true);
+  });
+
+  it('the Mac app has a Music category after Speech, and End still chooses About', async () => {
+    await openInMac(new FakeMediaSource());
+    expect(tabNames()).toEqual([
+      'Boards',
+      'Selection',
+      'Speech',
+      'Music',
+      'Appearance',
+      'Account',
+      'About',
+    ]);
+    await key(chosenTab(), 'End');
+    expect(chosenTab().textContent?.trim()).toBe('About');
+    await key(chosenTab(), 'ArrowDown');
+    expect(chosenTab().textContent?.trim()).toBe('Boards');
+  });
+
+  it('the Music category of the Mac app says what the three folders hold', async () => {
+    const media = new FakeMediaSource();
+    media.items.video = media.items.video.slice(0, 1);
+    await openInMac(media);
+    await showTab('Music');
+    expect(shownPanes()).toEqual(['Music']);
+    expect(shownRows()).toEqual([
+      'Music from',
+      'Songs: 8 songs in the Music folder',
+      'Spotify account: Not connected',
+      'Photos: 8 photos in the Pictures folder',
+      'Video: 1 video in the Movies folder',
+    ]);
+  });
+
+  it('the Music category of the Mac app says which folders hold nothing', async () => {
+    const media = new FakeMediaSource();
+    media.items.music = [];
+    media.items.photos = [];
+    media.items.video = [];
+    await openInMac(media);
+    await showTab('Music');
+    expect(shownRows()).toEqual([
+      'Music from',
+      'The Music folder holds no songs. Put .mp3, .m4a, .aac, .wav or .flac files in the Music folder of this Mac, or in a folder inside it.',
+      'Spotify account: Not connected',
+      'The Pictures folder holds no photos. Put .jpg, .jpeg, .png, .gif or .webp files in the Pictures folder of this Mac, or in a folder inside it.',
+      'The Movies folder holds no videos. Put .mp4, .m4v, .mov or .webm files in the Movies folder of this Mac, or in a folder inside it.',
+    ]);
+  });
+
+  it('Music from says This Mac until the caregiver sets it, and Spotify hides the songs of the folder', async () => {
+    const media = new FakeMediaSource();
+    await openInMac(media);
+    await showTab('Music');
+    const radios = () =>
+      Array.from(
+        element.querySelectorAll<HTMLInputElement>('input[name="settings-music-from"]'),
+        (radio) => ({ label: radio.parentElement?.textContent?.trim(), checked: radio.checked }),
+      );
+    expect(radios()).toEqual([
+      { label: 'This Mac', checked: true },
+      { label: 'Spotify', checked: false },
+    ]);
+
+    const spotify = element.querySelector<HTMLInputElement>('input[value="spotify"]');
+    spotify?.click();
+    await fixture.whenStable();
+    expect(TestBed.inject(MusicFrom).value()).toBe('spotify');
+    expect(localStorage.getItem(MUSIC_FROM_KEY)).toBe('spotify');
+    expect(shownRows().slice(0, 2)).toEqual(['Music from', 'Spotify account: Not connected']);
+  });
+
+  it('a change of Music from pauses the song of the other source', async () => {
+    // One fake stands for the Music folder and another for Spotify, and Music from picks one.
+    const folders = new FakeMediaSource();
+    const spotify = new FakeMediaSource();
+    await open({}, {}, FakeAuthSource.ACCOUNT.email, [
+      { provide: IN_MAC_APP, useValue: true },
+      {
+        provide: MEDIA_SOURCES,
+        useFactory: (): MediaSources => {
+          const from = inject(MusicFrom);
+          return {
+            source: (kind) => (kind === 'music' && from.value() === 'spotify' ? spotify : folders),
+          };
+        },
+      },
+    ]);
+    await showTab('Music');
+    await folders.play(folders.items.music, 1);
+    element.querySelector<HTMLInputElement>('input[value="spotify"]')?.click();
+    await fixture.whenStable();
+    expect(folders.calls).toEqual([{ kind: 'play', id: 'song-2' }, { kind: 'pause' }]);
+    expect(spotify.calls).toEqual([]);
+
+    // Nothing plays from Spotify, so going back pauses nothing.
+    element.querySelector<HTMLInputElement>('input[value="this-mac"]')?.click();
+    await fixture.whenStable();
+    expect(spotify.calls).toEqual([]);
+  });
+
+  describe('the Spotify part of the Music category', () => {
+    /** The addresses that Connect Spotify sent the page to. */
+    let gone: string[];
+    const page: SignInPage = {
+      address: () => 'https://symple-aac.com/',
+      go: (address) => gone.push(address),
+    };
+
+    /**
+     * Opens the panel of the web app on Music. With `product` given, Spotify is connected and
+     * answers with an account of that kind. With none, Spotify is not connected.
+     */
+    async function openMusic(
+      product?: 'premium' | 'free',
+      playlist: string | null = 'p-fav',
+      inMacApp = false,
+    ): Promise<void> {
+      gone = [];
+      if (product !== undefined) {
+        localStorage.setItem(SPOTIFY_REFRESH_TOKEN_KEY, 'rt-1');
+        if (playlist !== null) {
+          localStorage.setItem(SPOTIFY_PLAYLIST_KEY, playlist);
+        }
+      }
+      vi.spyOn(window, 'fetch').mockImplementation(async (input) => {
+        const address = String(input);
+        if (address === SPOTIFY_TOKEN_ADDRESS) {
+          return Response.json({ access_token: 'access-1', expires_in: 3600 });
+        }
+        const path = address.replace(SPOTIFY_API_ADDRESS, '').split('?')[0];
+        if (path === '/me/playlists') {
+          return Response.json({ items: PLAYLISTS, next: null });
+        }
+        if (path === '/me/player/devices') {
+          return Response.json({ devices });
+        }
+        if (path === '/me') {
+          return Response.json({ id: 'test-user', display_name: 'Test User', product });
+        }
+        const songs = PLAYLIST_SONGS[path.replace('/playlists/', '')];
+        if (path.startsWith('/playlists/') && songs !== undefined && songsStatus === null) {
+          return Response.json({ items: { items: songs.map((item) => ({ item })), next: null } });
+        }
+        if (path.startsWith('/playlists/') && songsStatus !== null) {
+          return new Response(null, { status: songsStatus });
+        }
+        return new Response(null, { status: 404 });
+      });
+      await open({}, {}, FakeAuthSource.ACCOUNT.email, [
+        { provide: SIGN_IN_PAGE, useValue: page },
+        ...(inMacApp ? [{ provide: IN_MAC_APP, useValue: true }] : []),
+      ]);
+      await showTab('Music');
+    }
+
+    /** The playlists of the account, as Spotify lists them. */
+    const PLAYLISTS = [
+      { id: 'p-fav', name: 'Favourites' },
+      { id: 'p-empty', name: 'Empty' },
+    ];
+
+    /** The songs of each playlist, as Spotify gives them. A playlist that is not here answers 404. */
+    const PLAYLIST_SONGS: Readonly<Record<string, readonly object[]>> = {
+      'p-fav': [{ type: 'track', id: 's-1', uri: 'spotify:track:s-1', name: 'Song 1' }],
+      'p-empty': [],
+    };
+
+    /** The devices that Spotify gives. A test empties the list to stand for no Spotify app. */
+    let devices: { id: string; name: string; is_active: boolean }[];
+
+    /** The status that the songs call of every playlist answers with, or null when it answers with the songs. */
+    let songsStatus: number | null;
+
+    const NO_SONGS = 'This playlist has no songs that Symple can play. Pick another playlist.';
+    const SONGS_FAILED = 'The songs of this playlist could not be read from Spotify.';
+
+    beforeEach(() => {
+      devices = [{ id: 'd-mac', name: 'This Mac', is_active: false }];
+      songsStatus = null;
+    });
+
+    /** The list of playlists, as its options. */
+    const playlistOptions = () =>
+      Array.from(
+        element.querySelectorAll<HTMLOptionElement>('#settings-playlist option'),
+        (option) => ({
+          name: option.textContent?.trim(),
+          selected: option.selected,
+        }),
+      );
+
+    /** Waits until the shown rows are as expected. */
+    async function expectRows(rows: string[]): Promise<void> {
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(shownRows()).toEqual(rows);
+      });
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('the web app shows Connect Spotify, and no folder lines, when Spotify is not connected', async () => {
+      await openMusic();
+      expect(shownPanes()).toEqual(['Music']);
+      expect(shownRows()).toEqual(['Spotify account: Not connected']);
+      expect(button('Connect Spotify')).toBeDefined();
+      expect(button('Disconnect Spotify')).toBeUndefined();
+    });
+
+    it('Connect Spotify sends the page to the sign in page of Spotify', async () => {
+      await openMusic();
+      await press('Connect Spotify');
+      await vi.waitFor(() => expect(gone).toHaveLength(1));
+      expect(gone[0]).toMatch(/^https:\/\/accounts\.spotify\.com\/authorize\?/);
+      expect(new URL(gone[0]).searchParams.get('redirect_uri')).toBe(
+        'https://symple-aac.com/spotify-callback',
+      );
+    });
+
+    it('a connected account shows its name, its playlists, the player and Disconnect Spotify, which removes the sign in', async () => {
+      await openMusic('premium');
+      await expectRows(['Spotify account: Test User', 'Playlist', 'Spotify player: This Mac']);
+      expect(playlistOptions()).toEqual([
+        { name: 'Favourites', selected: true },
+        { name: 'Empty', selected: false },
+      ]);
+      // The web app has no setting Music from.
+      expect(element.querySelector('input[name="settings-music-from"]')).toBeNull();
+
+      await press('Disconnect Spotify');
+      expect(localStorage.getItem(SPOTIFY_REFRESH_TOKEN_KEY)).toBeNull();
+      expect(localStorage.getItem(SPOTIFY_PLAYLIST_KEY)).toBeNull();
+      expect(shownRows()).toEqual(['Spotify account: Not connected']);
+      expect(button('Connect Spotify')).toBeDefined();
+    });
+
+    it('a pick in the list of playlists is kept on the device', async () => {
+      await openMusic('premium');
+      await vi.waitFor(() => expect(playlistOptions()).toHaveLength(2));
+      const list = one<HTMLSelectElement>('#settings-playlist');
+      list.value = 'p-empty';
+      list.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+      expect(localStorage.getItem(SPOTIFY_PLAYLIST_KEY)).toBe('p-empty');
+      expect(TestBed.inject(SpotifyAuth).playlist()).toBe('p-empty');
+    });
+
+    it('with no playlist picked yet, the first playlist of the account is picked', async () => {
+      await openMusic('premium', null);
+      await vi.waitFor(() => expect(localStorage.getItem(SPOTIFY_PLAYLIST_KEY)).toBe('p-fav'));
+      await fixture.whenStable();
+      expect(playlistOptions()[0]).toEqual({ name: 'Favourites', selected: true });
+    });
+
+    it('a picked playlist that the account no longer has is not shown as chosen', async () => {
+      await openMusic('premium', 'p-gone');
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(playlistOptions()).toEqual([
+          { name: 'Choose a playlist', selected: true },
+          { name: 'Favourites', selected: false },
+          { name: 'Empty', selected: false },
+        ]);
+      });
+      expect(localStorage.getItem(SPOTIFY_PLAYLIST_KEY)).toBe('p-gone');
+    });
+
+    it('with no Spotify player the category says so, and Check again finds one', async () => {
+      devices = [];
+      await openMusic('premium');
+      await expectRows([
+        'Spotify account: Test User',
+        'Playlist',
+        'Spotify player: None found',
+        'No Spotify player found. Open Spotify on this computer to play music.',
+      ]);
+      devices = [{ id: 'd-mac', name: 'This Mac', is_active: false }];
+      await press('Check again');
+      await expectRows(['Spotify account: Test User', 'Playlist', 'Spotify player: This Mac']);
+    });
+
+    it('F3d: with the playlist Empty picked the category says that it has no songs to play, and Favourites takes the line away', async () => {
+      await openMusic('premium', 'p-empty');
+      await expectRows([
+        'Spotify account: Test User',
+        'Playlist',
+        NO_SONGS,
+        'Spotify player: This Mac',
+      ]);
+      await choose('#settings-playlist', 'p-fav');
+      await expectRows(['Spotify account: Test User', 'Playlist', 'Spotify player: This Mac']);
+      await choose('#settings-playlist', 'p-empty');
+      await expectRows([
+        'Spotify account: Test User',
+        'Playlist',
+        NO_SONGS,
+        'Spotify player: This Mac',
+      ]);
+      await press('Disconnect Spotify');
+      expect(shownRows()).toEqual(['Spotify account: Not connected']);
+    });
+
+    it('F3e: when the songs of the picked playlist cannot be read the category says so, and reads them again when it opens', async () => {
+      songsStatus = 500;
+      await openMusic('premium');
+      await expectRows([
+        'Spotify account: Test User',
+        'Playlist',
+        SONGS_FAILED,
+        'Spotify player: This Mac',
+      ]);
+      songsStatus = null;
+      await showTab('Speech');
+      await showTab('Music');
+      await expectRows(['Spotify account: Test User', 'Playlist', 'Spotify player: This Mac']);
+    });
+
+    it('a free account with the playlist Empty picked shows no line on the songs', async () => {
+      await openMusic('free', 'p-empty');
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(shownRows()).not.toContain(NO_SONGS);
+        expect(shownRows()).toContain(
+          'Spotify Premium is needed to play music in Symple, and this account does not have it.',
+        );
+      });
+    });
+
+    it('the Mac app shows the same Spotify rows after Music from', async () => {
+      await openMusic('premium', 'p-fav', true);
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(shownRows()).toEqual(
+          expect.arrayContaining([
+            'Music from',
+            'Spotify account: Test User',
+            'Playlist',
+            'Spotify player: This Mac',
+          ]),
+        );
+      });
+    });
+
+    it('a free account is told that Spotify Premium is needed', async () => {
+      await openMusic('free');
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(shownRows()).toEqual([
+          'Spotify account: Test User',
+          'Spotify Premium is needed to play music in Symple, and this account does not have it.',
+        ]);
+      });
+    });
+
+    it('the panel opens on Music when the opener asks for it', async () => {
+      await open();
+      state.close();
+      await fixture.whenStable();
+      state.open('music');
+      await fixture.whenStable();
+      expect(chosenTab().textContent?.trim()).toBe('Music');
+      expect(shownPanes()).toEqual(['Music']);
+      // The next opening with no category asked for is on Boards again.
+      state.close();
+      await fixture.whenStable();
+      state.open();
+      await fixture.whenStable();
+      expect(chosenTab().textContent?.trim()).toBe('Boards');
+    });
   });
 });

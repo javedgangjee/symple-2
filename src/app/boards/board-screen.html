@@ -5,172 +5,211 @@
   @let editing = edit.isOn();
   @let held = picked();
   @let dragged = gap();
-  <!-- The grid carries the scan state and the two times, and the styles draw the rest from them. -->
-  <div
-    #grid
-    class="grid"
-    [attr.data-layout]="layout()"
-    [attr.data-state]="scanState()"
-    [attr.data-editing]="mark(editing)"
-    [attr.data-bar-room]="mark(showsBar())"
-    [attr.data-dwell-style]="settings.dwellStyle()"
-    [style.--scan-time]="settings.scanTime() + 'ms'"
-    [style.--dwell-time]="settings.dwellTime() + 'ms'"
-  >
-    <!-- Each group and each cell carries a key that holds the id of its board, so a new board gets new cells. -->
-    <!-- A reused cell would fade from the old tile's colours to the new ones and keep focus from the old board. -->
-    <!-- On one board a cell keeps its key when it moves, so the page can let it slide to its new place. -->
-    @for (group of groups(); track group.key; let g = $index) {
-      <!-- A group takes the focus when the scan highlights it, but Tab does not stop on it. -->
-      <!-- In edit mode a press on an empty group puts the picked cell there. Only a pointer moves a cell, -->
-      <!-- so the group needs no key of its own. -->
-      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -->
-      <div
-        class="group"
-        role="group"
-        tabindex="-1"
-        [attr.aria-label]="groupName(g)"
-        [attr.data-empty]="mark(group.slots.length === 0)"
-        [attr.data-scan]="mark(scanned.group === g)"
-        [attr.data-scan-bar]="mark(showsBar() && scanned.phase === 'groups' && scanned.group === g)"
-        (click)="onGroupClick($event, g)"
-      >
-        @for (slot of group.slots; track slot.key; let c = $index) {
-          @let place = { group: g, cell: c };
-          @let highlighted = sameCell(scanned, place);
-          <!-- A slot holds a cell and its edit buttons side by side, because a button cannot lie inside a button. -->
-          <!-- In edit mode a press on the slot picks the cell up or puts it down, and the slot can be dragged. -->
-          <!-- Only a pointer moves a cell, so the slot takes no focus. -->
-          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
-          <div
-            class="slot"
-            [style.flex-grow]="slot.share"
-            [attr.data-key]="slot.key"
-            [attr.data-picked]="mark(sameCell(held, place))"
-            [attr.data-dragged]="mark(sameCell(dragged, place))"
-            (pointerdown)="onSlotPointerDown($event, place, slot)"
-            (click)="onSlotClick($event, place)"
-          >
-            <app-cell
-              [tile]="slot.cell.tile"
-              [attr.inert]="mark(editing)"
-              [attr.data-scan]="mark(highlighted)"
-              [attr.data-scan-bar]="mark(showsBar() && scanned.phase === 'cells' && highlighted)"
-              [attr.data-confirmed]="
-                mark((scanned.phase === 'confirmed' && highlighted) || sameCell(pressed, place))
-              "
-              [attr.data-dwell]="sameCell(dwelt, place) ? settings.dwellStyle() : null"
-              (press)="onCellPress($event)"
-              (pointerenter)="onPointer($event, g, c)"
-              (pointermove)="onPointer($event, g, c)"
-              (pointerleave)="dwell.leave(place)"
-            />
-            @if (editing) {
-              <!-- The edit buttons, in the order that Tab takes them and that they lie in from the top left corner: -->
-              <!-- Remove, Edit, then Open or Go back. Each icon is copied from the Lucide icon set. -->
-              @if (slot.canRemove) {
-                <button
-                  class="tool remove"
-                  type="button"
-                  [attr.aria-label]="'Remove ' + slot.name"
-                  (click)="remove(place)"
-                >
+  @let tilesShown = showsGrid();
+  <!-- An overlay board shows its photo or its video over the whole window. A press or a click on it -->
+  <!-- shows the tiles and picks nothing. A switch does the same through the scan, so the stage takes -->
+  <!-- no focus and needs no key of its own. -->
+  @if (board.overlay) {
+    <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+    <div
+      class="stage"
+      (click)="onStagePress()"
+      (pointermove)="onStagePointer($event)"
+      (pointerleave)="onStageLeave()"
+    >
+      @if (stage(); as shown) {
+        @if (shown.kind === 'video') {
+          <!-- The video has no captions, because it is the user's own file. A video that cannot -->
+          <!-- be played sends the screen back to the Video board. -->
+          <video
+            #video
+            autoplay
+            playsinline
+            [src]="shown.url"
+            [attr.aria-label]="shown.label"
+            (error)="onStageError()"
+          ></video>
+        } @else {
+          <!-- A photo that cannot be shown sends the screen back to the Photos board. -->
+          <img [src]="shown.url" [alt]="shown.label" draggable="false" (error)="onStageError()" />
+        }
+      }
+    </div>
+  }
+  @if (tilesShown) {
+    <!-- The grid carries the scan state and the two times, and the styles draw the rest from them. -->
+    <div
+      #grid
+      class="grid"
+      [attr.data-layout]="layout()"
+      [attr.data-overlay]="mark(board.overlay === true)"
+      [attr.data-state]="scanState()"
+      [attr.data-editing]="mark(editing)"
+      [attr.data-bar-room]="mark(showsBar())"
+      [attr.data-dwell-style]="settings.dwellStyle()"
+      [style.--scan-time]="settings.scanTime() + 'ms'"
+      [style.--dwell-time]="settings.dwellTime() + 'ms'"
+    >
+      <!-- Each group and each cell carries a key that holds the id of its board, so a new board gets new cells. -->
+      <!-- A reused cell would fade from the old tile's colours to the new ones and keep focus from the old board. -->
+      <!-- On one board a cell keeps its key when it moves, so the page can let it slide to its new place. -->
+      @for (group of groups(); track group.key; let g = $index) {
+        <!-- A group takes the focus when the scan highlights it, but Tab does not stop on it. -->
+        <!-- In edit mode a press on an empty group puts the picked cell there. Only a pointer moves a cell, -->
+        <!-- so the group needs no key of its own. -->
+        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -->
+        <div
+          class="group"
+          role="group"
+          tabindex="-1"
+          [attr.aria-label]="groupName(g)"
+          [attr.data-empty]="mark(group.slots.length === 0)"
+          [attr.data-media]="mark(group.media)"
+          [attr.data-scan]="mark(scanned.group === g)"
+          [attr.data-scan-bar]="
+            mark(showsBar() && scanned.phase === 'groups' && scanned.group === g)
+          "
+          (click)="onGroupClick($event, g)"
+        >
+          @for (slot of group.slots; track slot.key; let c = $index) {
+            @let place = { group: g, cell: c };
+            @let highlighted = sameCell(scanned, place);
+            <!-- A slot holds a cell and its edit buttons side by side, because a button cannot lie inside a button. -->
+            <!-- In edit mode a press on the slot picks the cell up or puts it down, and the slot can be dragged. -->
+            <!-- Only a pointer moves a cell, so the slot takes no focus. -->
+            <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+            <div
+              class="slot"
+              [style.flex-grow]="slot.share"
+              [attr.data-key]="slot.key"
+              [attr.data-picked]="mark(sameCell(held, place))"
+              [attr.data-dragged]="mark(sameCell(dragged, place))"
+              (pointerdown)="onSlotPointerDown($event, place, slot)"
+              (click)="onSlotClick($event, place)"
+            >
+              <app-cell
+                [tile]="slot.cell.tile"
+                [item]="slot.item"
+                [preview]="previewOf(slot.cell.tile)"
+                [attr.inert]="mark(editing)"
+                [attr.data-scan]="mark(highlighted)"
+                [attr.data-scan-bar]="mark(showsBar() && scanned.phase === 'cells' && highlighted)"
+                [attr.data-confirmed]="
+                  mark((scanned.phase === 'confirmed' && highlighted) || sameCell(pressed, place))
+                "
+                [attr.data-dwell]="sameCell(dwelt, place) ? settings.dwellStyle() : null"
+                (press)="onCellPress($event)"
+                (pointerenter)="onPointer($event, g, c)"
+                (pointermove)="onPointer($event, g, c)"
+                (pointerleave)="dwell.leave(place)"
+              />
+              @if (editing) {
+                <!-- The edit buttons, in the order that Tab takes them and that they lie in from the top left corner: -->
+                <!-- Remove, Edit, then Open or Go back. Each icon is copied from the Lucide icon set. -->
+                @if (slot.canRemove) {
+                  <button
+                    class="tool remove"
+                    type="button"
+                    [attr.aria-label]="'Remove ' + slot.name"
+                    (click)="remove(place)"
+                  >
+                    <!-- Lucide x. -->
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </svg>
+                  </button>
+                }
+                @if (slot.canEdit) {
+                  <button
+                    class="tool edit"
+                    type="button"
+                    aria-haspopup="dialog"
+                    [attr.aria-label]="'Edit ' + slot.name"
+                    (click)="edit.open({ kind: 'edit-tile', at: place })"
+                  >
+                    <!-- Lucide pencil. -->
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+                      />
+                      <path d="m15 5 4 4" />
+                    </svg>
+                  </button>
+                }
+                @if (slot.opens; as opened) {
+                  <button
+                    class="tool open"
+                    type="button"
+                    [attr.aria-label]="'Open ' + slot.name"
+                    (click)="open(opened)"
+                  >
+                    <!-- Lucide arrow-right. -->
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 12h14" />
+                      <path d="m12 5 7 7-7 7" />
+                    </svg>
+                  </button>
+                }
+                @if (slot.isBack) {
+                  <button class="tool open" type="button" aria-label="Go back" (click)="goBack()">
+                    <!-- Lucide arrow-left. -->
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m12 19-7-7 7-7" />
+                      <path d="M19 12H5" />
+                    </svg>
+                  </button>
+                }
+              }
+            </div>
+          }
+          @if (group.slots.length === 0 && editing) {
+            <!-- An empty group shows nothing out of edit mode. It keeps its place and its size in the grid. -->
+            <div class="empty">
+              <button class="add-tile" type="button" aria-haspopup="dialog" (click)="addTileTo(g)">
+                <!-- Lucide plus. -->
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12h14" />
+                  <path d="M12 5v14" />
+                </svg>
+                Add Tile
+              </button>
+              @if (canRemoveGroup()) {
+                <button class="remove-group" type="button" (click)="removeGroupAt(g)">
                   <!-- Lucide x. -->
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M18 6 6 18" />
                     <path d="m6 6 12 12" />
                   </svg>
+                  Remove {{ groupKind().toLowerCase() }}
                 </button>
               }
-              @if (slot.canEdit) {
-                <button
-                  class="tool edit"
-                  type="button"
-                  aria-haspopup="dialog"
-                  [attr.aria-label]="'Edit ' + slot.name"
-                  (click)="edit.open({ kind: 'edit-tile', at: place })"
-                >
-                  <!-- Lucide pencil. -->
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
-                    />
-                    <path d="m15 5 4 4" />
-                  </svg>
-                </button>
-              }
-              @if (slot.opens; as opened) {
-                <button
-                  class="tool open"
-                  type="button"
-                  [attr.aria-label]="'Open ' + slot.name"
-                  (click)="open(opened)"
-                >
-                  <!-- Lucide arrow-right. -->
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M5 12h14" />
-                    <path d="m12 5 7 7-7 7" />
-                  </svg>
-                </button>
-              }
-              @if (slot.isBack) {
-                <button class="tool open" type="button" aria-label="Go back" (click)="goBack()">
-                  <!-- Lucide arrow-left. -->
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="m12 19-7-7 7-7" />
-                    <path d="M19 12H5" />
-                  </svg>
-                </button>
-              }
-            }
-          </div>
-        }
-        @if (group.slots.length === 0 && editing) {
-          <!-- An empty group shows nothing out of edit mode. It keeps its place and its size in the grid. -->
-          <div class="empty">
-            <button class="add-tile" type="button" aria-haspopup="dialog" (click)="addTileTo(g)">
-              <!-- Lucide plus. -->
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 12h14" />
-                <path d="M12 5v14" />
-              </svg>
-              Add Tile
-            </button>
-            @if (canRemoveGroup()) {
-              <button class="remove-group" type="button" (click)="removeGroupAt(g)">
-                <!-- Lucide x. -->
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
-                Remove {{ groupKind().toLowerCase() }}
-              </button>
-            }
-          </div>
-        }
-      </div>
-    }
-    @if (board.groups.length === 0) {
-      <!-- A board with no groups shows the same Add Tile button. The new cell comes with its first group. -->
-      <div class="empty">
-        <button
-          class="add-tile"
-          type="button"
-          aria-haspopup="dialog"
-          data-caregiver-control
-          [tabindex]="editing ? 0 : -1"
-          (click)="addTileTo()"
-        >
-          <!-- Lucide plus. -->
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12h14" />
-            <path d="M12 5v14" />
-          </svg>
-          Add Tile
-        </button>
-      </div>
-    }
-  </div>
+            </div>
+          }
+        </div>
+      }
+      @if (board.groups.length === 0) {
+        <!-- A board with no groups shows the same Add Tile button. The new cell comes with its first group. -->
+        <div class="empty">
+          <button
+            class="add-tile"
+            type="button"
+            aria-haspopup="dialog"
+            data-caregiver-control
+            [tabindex]="editing ? 0 : -1"
+            (click)="addTileTo()"
+          >
+            <!-- Lucide plus. -->
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="M12 5v14" />
+            </svg>
+            Add Tile
+          </button>
+        </div>
+      }
+    </div>
+  }
   <!-- Add column lies in the margin beside the grid, so the grid keeps its place and its size. -->
   <!-- In the rows layout it is Add row and lies under the grid, where the new row goes. -->
   <!-- With no room for a group it stays in the tab order, says that it is disabled and why, and does nothing. -->

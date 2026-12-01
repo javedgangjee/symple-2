@@ -40,6 +40,46 @@
   flex-direction: column;
 }
 
+/* A media group holds the songs, the photos or the videos, so it is wider than the groups of */
+/* control tiles beside it. */
+.group[data-media] {
+  flex-grow: 3;
+}
+
+/* The photo or the video of an overlay board fills the whole window, over the page. The page */
+/* hides the header and the footer while it is shown. The ground is black in every theme, as */
+/* round a photo or a film. */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  background: oklch(0 0 0);
+}
+
+.stage img,
+.stage video {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+  /* A press goes to the stage, so a small move of the pointer cannot drag the picture. */
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The tiles of an overlay board are one row along the bottom of the window, over the picture. */
+.grid[data-overlay] {
+  position: fixed;
+  right: var(--pad);
+  bottom: var(--pad);
+  left: var(--pad);
+  z-index: 1;
+  height: clamp(96px, 22dvh, 220px);
+}
+
 /* Edit mode. The rules follow context/design/home.html. A slot can be pressed and dragged. */
 .grid[data-editing] .slot {
   cursor: grab;

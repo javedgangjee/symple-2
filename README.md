@@ -67,6 +67,36 @@ The Mac app is the same build in an Electron window. It loads its files from the
 
 With no signing values, the app is signed ad hoc. It opens on the Mac that built it. On another Mac it opens only after the user allows it under System Settings, Privacy and Security. To sign it with a Developer ID, set `APPLE_TEAM_ID` in the shell before `npm run mac`, with the Developer ID Application certificate of that team in the keychain. With `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` also set, the app is sent to Apple to be notarized. This path has not been tried yet. No signing value is kept in the repo, and `electron-builder.yml` says more.
 
+## Music, photos and video
+
+The home screen has a third column with the cells Music, Photos and Video. A cell is shown only while it works, so a kind with nothing to play or show has no cell. The settings panel says what is missing, in its Music category.
+
+The three cells show previews. The cell Photos is filled with the first photo, and the cell Video with a still of the first video, which never plays. Each keeps its label on a small dark plate. While a song plays or is paused, the cell Music shows a pause or a play sign, the song, and a progress line, with the picture of the album behind it when Spotify gives one. With no song chosen it shows its icon and its label. A pick on any of the three opens its board.
+
+**In the Mac app**, photos and videos come from the folders `~/Pictures` and `~/Movies`, and music comes from `~/Music` or from Spotify. The folders inside the three are read too, six folders deep at the most.
+
+- Music is `.mp3`, `.m4a`, `.aac`, `.wav` and `.flac`. Photos are `.jpg`, `.jpeg`, `.png`, `.gif` and `.webp`. Videos are `.mp4`, `.m4v`, `.mov` and `.webm`.
+- The name of an item is its file name. A song also shows the name of its folder.
+- A song plays in the app, and the next song of the list follows. The music is paused while Symple speaks a phrase.
+- A photo or a video fills the whole window. The first switch press shows a row of tiles over it, and a pick hides them again.
+- Music from, in the Music category of the settings panel, says whether the music comes from This Mac or from Spotify.
+
+**In the web app**, music comes from Spotify only, and there are no photos and no video.
+
+To connect Spotify, open the Music category of the settings panel and press Connect Spotify. Sign in on the page of Spotify. Then pick a playlist. Symple does not play the sound itself. It tells a Spotify app that is open on a device of the account which song to play, so the Spotify app must be open, and the account needs Spotify Premium. The category names the Spotify player that Symple found, and Check again looks for it once more. The sign in to Spotify, the playlist and Music from are kept on the device only. A sign out of Symple, or Disconnect Spotify, removes the sign in to Spotify.
+
+The Spotify app of Symple in the Spotify dashboard must list each address that Spotify returns to: `/spotify-callback` under each address of the web app, and `symple://spotify-callback` for the Mac app. Until Spotify has reviewed the app, only the accounts listed in the dashboard can sign in. The client id is in `src/app/media/spotify-config.ts`. It is public by design, and the sign in uses no secret.
+
+What does not work yet:
+
+- The library of the Photos app is not read. In a trial on the development Mac, macOS refused to let the app read the folder that the Music app keeps its songs in, `~/Music/Music`, so those songs may not be listed. Put plain files in the three folders.
+- A song that is only streamed from Apple Music, or is copy protected, does not play. A `.heic` photo is not shown.
+- The tags inside a song are not read, and no album art is shown.
+- The sign in to Spotify in the Mac app works only in the installed app, because macOS hands the address `symple://` to an installed app only.
+- A set of boards that was stored before this feature does not hold the three cells or their boards.
+
+`node scripts/make-sample-media.mjs` makes the small made-up songs, photos and videos of the end to end tests of the Mac app again, in `e2e/electron/media/`. The files are in the repo, so this is needed only to change them.
+
 ## npm scripts
 
 - `npm start` serves the app at `http://localhost:4200`.
@@ -136,6 +166,8 @@ Symple keeps the data below. It has no adverts and no analytics.
 - The browser keeps the sign in, the settings and the boards on the device. A sign out removes the sign in and the boards.
 - Speech uses the voices of the device. Most of them run on the device. A voice that runs on a server, such as the Google voices of Chrome, sends the spoken text to the maker of that voice.
 - Firebase Hosting serves the app, and like any web host it sees the IP address of each request.
+- The songs, the photos and the videos of the Mac stay on the Mac. The app reads them from the disk and sends them nowhere.
+- With Spotify connected, the app calls Spotify from the device, with the sign in of that Spotify account. Spotify sees those calls. Symple stores nothing of Spotify in Firebase.
 
 ## Licence
 

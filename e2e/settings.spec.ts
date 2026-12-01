@@ -7,6 +7,7 @@ import {
   SCAN_TIME,
   boardCells,
   cellAt,
+  filledGroups,
   grid,
   groups,
   marked,
@@ -18,8 +19,8 @@ import {
 } from './support/scan';
 import { VOICE_A, VOICE_B, spokenWithVoice } from './support/speech';
 
-/** The six categories of the panel, in the order of the list. */
-const TABS = ['Boards', 'Selection', 'Speech', 'Appearance', 'Account', 'About'] as const;
+/** The seven categories of the panel, in the order of the list. */
+const TABS = ['Boards', 'Selection', 'Speech', 'Music', 'Appearance', 'Account', 'About'] as const;
 type TabName = (typeof TABS)[number];
 
 const SAMPLE = 'Hello. This is my voice.';
@@ -170,6 +171,8 @@ scanTest(
   async ({ open }) => {
     const page = await open('home', 'Home');
     const names = await boardCells(page);
+    // Home has an empty third group in the web app, and the scan skips it.
+    const filled = filledGroups(names);
     /** Checks the settings button and the panel after each step of the scan. */
     const check = async (step: string) => {
       const highlighted = await marked(page, 'data-scan');
@@ -181,18 +184,19 @@ scanTest(
 
     // Two rounds of the groups. The scan then goes to rest by itself.
     await switchKey(page, 'Enter');
-    for (let step = 0; step < 2 * names.length; step++) {
-      await expect(groups(page).nth(step % names.length)).toHaveAttribute('data-scan', '');
+    for (let step = 0; step < 2 * filled.length; step++) {
+      await expect(groups(page).nth(filled[step % filled.length])).toHaveAttribute('data-scan', '');
       await check(`group step ${step}`);
       await pass(page, SCAN_TIME);
     }
     await expect(grid(page)).toHaveAttribute('data-state', 'rest');
     await check('at rest after the groups');
 
-    // Two rounds of the cells of each group.
-    for (const [group, groupNames] of names.entries()) {
+    // Two rounds of the cells of each group that holds cells.
+    for (const [place, group] of filled.entries()) {
+      const groupNames = names[group];
       await switchKey(page, 'Enter');
-      await pass(page, group * SCAN_TIME);
+      await pass(page, place * SCAN_TIME);
       await expect(groups(page).nth(group)).toHaveAttribute('data-scan', '');
       await switchKey(page, 'Enter');
       for (let step = 0; step < 2 * groupNames.length; step++) {
@@ -205,7 +209,7 @@ scanTest(
       }
       // After the cells the scan goes back to the groups or to rest, and is then sent to rest.
       await check(`after the cells of group ${group}`);
-      for (let step = 0; step < 2 * names.length; step++) {
+      for (let step = 0; step < 2 * filled.length; step++) {
         if ((await grid(page).getAttribute('data-state')) === 'rest') {
           break;
         }
@@ -245,11 +249,13 @@ scanTest(
         await expect(panel(page), step).not.toHaveAttribute('open');
       };
 
-      // One round of the groups. The scan then goes to rest by itself.
+      // One round of the groups. The scan then goes to rest by itself. Home has an empty third
+      // group in the web app, and the scan skips it.
       const names = await boardCells(page);
+      const filled = filledGroups(names);
       await switchKey(page, 'Enter');
-      for (let step = 0; step < names.length; step++) {
-        await expect(groups(page).nth(step), `${name} group step ${step}`).toHaveAttribute(
+      for (const [step, group] of filled.entries()) {
+        await expect(groups(page).nth(group), `${name} group step ${step}`).toHaveAttribute(
           'data-scan',
           '',
         );
@@ -258,11 +264,13 @@ scanTest(
       }
       await check(`${name} after the groups`);
 
-      // One round of the cells of each group.
-      for (const [group, groupNames] of names.entries()) {
+      // One round of the cells of each group that holds cells.
+      for (const [place, group] of filled.entries()) {
+        const groupNames = names[group];
         // The scan makes a second pass over the cells or the groups it is on, goes back to the
         // groups for two passes and then rests by itself. It is checked at each step.
-        const most = 2 * Math.max(...names.map((cellNames) => cellNames.length)) + 2 * names.length;
+        const most =
+          2 * Math.max(...names.map((cellNames) => cellNames.length)) + 2 * filled.length;
         for (let step = 0; step < most; step++) {
           if ((await grid(page).getAttribute('data-state')) === 'rest') {
             break;
@@ -272,7 +280,7 @@ scanTest(
         }
         await expect(grid(page)).toHaveAttribute('data-state', 'rest');
         await switchKey(page, 'Enter');
-        await pass(page, group * SCAN_TIME);
+        await pass(page, place * SCAN_TIME);
         await expect(groups(page).nth(group)).toHaveAttribute('data-scan', '');
         if (groupNames.length === 1) {
           // A group of one cell has no cell step.

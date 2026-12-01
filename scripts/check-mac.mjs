@@ -2,8 +2,8 @@
 //
 // Usage: npm run mac
 //        node scripts/check-mac.mjs
-// It runs the cases of check A5 of specs/features/10-mac-app/validation.md and exits with an error
-// when any case fails. It reads the app that electron-builder leaves next to the disk image in
+// It runs the cases of check A5 of specs/features/10-mac-app/validation.md, and case PK7 of step 4
+// of specs/features/14-music-photos-video/plan.md, and exits with an error when any case fails. It reads the app that electron-builder leaves next to the disk image in
 // release/, which is the app that the disk image holds. Cases PK2 to PK5 read it with the tools of
 // macOS: plutil, lipo and codesign. Case PK4 lists the files in the archive app.asar of the app
 // with the package @electron/asar, which comes with electron-builder.
@@ -20,6 +20,8 @@ const { version: VERSION } = JSON.parse(readFileSync(join(ROOT, 'package.json'),
 
 const APP_NAME = 'Symple';
 const APP_ID = 'com.symple-aac.symple';
+// The scheme that Spotify returns to after the sign in, as symple://spotify-callback.
+const SCHEME = 'symple';
 const ARCHS = ['x86_64', 'arm64'];
 // The files that show the app holds the build and the code of the main process.
 const MUST_HOLD = [
@@ -86,6 +88,19 @@ function findApp() {
 function plistValue(app, key) {
   const plist = join(app, 'Contents', 'Info.plist');
   return run('plutil', '-extract', key, 'raw', '-o', '-', plist).trim();
+}
+
+/** The schemes that Info.plist of the app registers, under CFBundleURLTypes. None gives an empty list. */
+function plistSchemes(app) {
+  const plist = join(app, 'Contents', 'Info.plist');
+  let types;
+  try {
+    types = JSON.parse(run('plutil', '-extract', 'CFBundleURLTypes', 'json', '-o', '-', plist));
+  } catch {
+    // The key is not there, so the app registers no scheme.
+    return [];
+  }
+  return Array.isArray(types) ? types.flatMap((type) => type?.CFBundleURLSchemes ?? []) : [];
 }
 
 /** Every file under `folder`, as paths relative to it with forward slashes. */
@@ -215,6 +230,20 @@ check('PK6', 'git tracks no file under release/, and .gitignore names /release/.
   const ignore = readFileSync(join(ROOT, '.gitignore'), 'utf8').split('\n');
   if (!ignore.includes('/release/')) {
     problems.push('.gitignore has no line /release/.');
+  }
+});
+
+check('PK7', `Info.plist names the scheme ${SCHEME}, which Spotify returns to.`, (problems) => {
+  if (!needApp(problems)) {
+    return;
+  }
+  const schemes = plistSchemes(app);
+  if (!schemes.includes(SCHEME)) {
+    problems.push(
+      schemes.length === 0
+        ? 'Info.plist registers no scheme.'
+        : `Info.plist registers ${schemes.join(', ')}, which leaves out ${SCHEME}.`,
+    );
   }
 });
 

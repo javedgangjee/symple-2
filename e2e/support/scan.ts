@@ -197,6 +197,14 @@ export async function boardCells(page: Page): Promise<string[][]> {
   );
 }
 
+/**
+ * The places of the groups that hold cells, in the order of the page. The scan skips an empty
+ * group, so these are the groups that it highlights, in turn.
+ */
+export function filledGroups(names: string[][]): number[] {
+  return names.flatMap((groupNames, index) => (groupNames.length > 0 ? [index] : []));
+}
+
 /** The names of what carries an attribute: the groups, and the cells. */
 export async function marked(
   page: Page,
@@ -218,8 +226,9 @@ export async function marked(
  * The scan must be at rest or at its first step when this is called.
  */
 export async function scanTo(page: Page, group: number, cell: number): Promise<void> {
-  const sizes = (await boardCells(page)).map((names) => names.length);
-  const filled = sizes.flatMap((size, index) => (size > 0 ? [index] : []));
+  const names = await boardCells(page);
+  const sizes = names.map((groupNames) => groupNames.length);
+  const filled = filledGroups(names);
   if ((await grid(page).getAttribute('data-state')) === 'rest') {
     await switchKey(page, 'Enter');
   }

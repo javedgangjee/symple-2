@@ -58,6 +58,12 @@
                   <path d="M16 9a5 5 0 0 1 0 6" />
                   <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />
                 }
+                @case ('music') {
+                  <!-- Lucide headphones, as on the home cell Music. -->
+                  <path
+                    d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"
+                  />
+                }
                 @case ('appearance') {
                   <!-- Lucide contrast. -->
                   <circle cx="12" cy="12" r="10" />
@@ -286,6 +292,168 @@
               }
             </div>
           </div>
+        </section>
+
+        <!-- Both apps play music from Spotify, and the category connects it. The Mac app also reads -->
+        <!-- the songs, the photos and the videos from three folders of the Mac, and the category says -->
+        <!-- what each folder holds, so the caregiver sees why a home cell is hidden. In the Mac app the -->
+        <!-- setting Music from says whether the songs come from the Music folder or from Spotify. -->
+        <section
+          role="tabpanel"
+          id="settings-pane-music"
+          aria-labelledby="settings-tab-music"
+          [hidden]="tab() !== 'music'"
+        >
+          <h3>Music</h3>
+          @if (inMacApp) {
+            <div class="block">
+              <div class="set">
+                <div class="row" role="radiogroup" aria-labelledby="settings-music-from">
+                  <span class="what" id="settings-music-from">Music from</span>
+                  <span class="seg">
+                    @for (origin of musicOrigins; track origin) {
+                      <label>
+                        <input
+                          type="radio"
+                          name="settings-music-from"
+                          [value]="origin"
+                          [checked]="musicFrom.value() === origin"
+                          (change)="setMusicFrom(origin)"
+                        />
+                        {{ musicOriginLabels[origin] }}
+                      </label>
+                    }
+                  </span>
+                </div>
+                <!-- The songs of the folder count only while the music comes from this Mac. -->
+                @if (musicFrom.value() === 'this-mac') {
+                  @if (folderCount('music'); as count) {
+                    <div class="row">
+                      <span class="what">Songs</span>
+                      <span class="val">{{ count }}</span>
+                    </div>
+                  } @else {
+                    <p class="row notice">{{ folderEmpty('music') }}</p>
+                  }
+                }
+              </div>
+            </div>
+          }
+          <div class="block">
+            <h4 class="set-title">Spotify</h4>
+            <div class="set">
+              <!-- Connect and Disconnect are buttons with an outline, as Sign out is, at the end of the row of the account. -->
+              <div class="row">
+                <span class="what">Spotify account</span>
+                <span class="end">
+                  @if (spotify.connected()) {
+                    <span class="val">{{ spotify.account()?.name ?? 'Connected' }}</span>
+                    <button class="action" type="button" (click)="disconnectSpotify()">
+                      Disconnect Spotify
+                    </button>
+                  } @else {
+                    <span class="val">Not connected</span>
+                    <button class="action" type="button" (click)="connectSpotify()">
+                      Connect Spotify
+                    </button>
+                  }
+                </span>
+              </div>
+              @if (spotify.connected() && spotify.account()?.premium === false) {
+                <p class="row notice">
+                  Spotify Premium is needed to play music in Symple, and this account does not have
+                  it.
+                </p>
+              }
+              <!-- A free account cannot play from another app, so it gets no playlist and no player. -->
+              @if (spotify.connected() && spotify.account()?.premium !== false) {
+                <div class="row">
+                  @if (playlists(); as listed) {
+                    @if (listed.length > 0) {
+                      <label class="what" for="settings-playlist">Playlist</label>
+                      <span class="pick">
+                        <select
+                          #playlistPick
+                          id="settings-playlist"
+                          (change)="pickPlaylist(playlistPick.value)"
+                        >
+                          @if (!playlistListed()) {
+                            <option value="" disabled selected>Choose a playlist</option>
+                          }
+                          @for (playlist of listed; track playlist.id) {
+                            <option
+                              [value]="playlist.id"
+                              [selected]="spotify.playlist() === playlist.id"
+                            >
+                              {{ playlist.name }}
+                            </option>
+                          }
+                        </select>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                      </span>
+                    } @else {
+                      <span class="what">Playlist</span>
+                      <span class="val">This account has no playlists. Make one in Spotify.</span>
+                    }
+                  } @else {
+                    <span class="what">Playlist</span>
+                    <span class="val">
+                      {{
+                        playlistsFailed()
+                          ? 'The playlists could not be read from Spotify.'
+                          : 'Reading the playlists'
+                      }}
+                    </span>
+                  }
+                </div>
+                <!-- The songs are read when the category opens and when a playlist is picked. -->
+                @if (songsNotice(); as notice) {
+                  <p class="row notice">{{ notice }}</p>
+                }
+                <!-- The check runs when the category opens, and again at a press on Check again. -->
+                <div class="row">
+                  <span class="what">Spotify player</span>
+                  <span class="end">
+                    <span class="val">{{ playerName() }}</span>
+                    <button class="action" type="button" (click)="checkSpotifyPlayer()">
+                      Check again
+                    </button>
+                  </span>
+                </div>
+                @if (spotifyMusic.device() === null) {
+                  <p class="row notice">
+                    No Spotify player found. Open Spotify on this computer to play music.
+                  </p>
+                }
+              }
+              @if (!spotify.connected() && inBrowser()) {
+                <p class="row notice">
+                  Sign in to Spotify in the browser. Symple opens again when the sign in is done.
+                </p>
+              } @else if (!spotify.connected() && spotify.signInFailed()) {
+                <p class="row notice">
+                  The sign in to Spotify did not finish. Press Connect Spotify to try again.
+                </p>
+              }
+            </div>
+          </div>
+          @if (inMacApp) {
+            <div class="block">
+              <h4 class="set-title">Photos and video</h4>
+              <div class="set">
+                @for (kind of photosAndVideo; track kind) {
+                  @if (folderCount(kind); as count) {
+                    <div class="row">
+                      <span class="what">{{ kind === 'photos' ? 'Photos' : 'Video' }}</span>
+                      <span class="val">{{ count }}</span>
+                    </div>
+                  } @else {
+                    <p class="row notice">{{ folderEmpty(kind) }}</p>
+                  }
+                }
+              </div>
+            </div>
+          }
         </section>
 
         <section

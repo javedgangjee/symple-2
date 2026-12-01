@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { Cell as CellButton } from '../cells/cell';
+import { Cell as CellButton, ItemLook, PreviewLook } from '../cells/cell';
 import { BoardDialog } from '../edit/board-dialog';
 import {
   CellFields,
@@ -39,6 +39,8 @@ import { Room, measureRoom } from '../edit/room';
 import { TileDialog } from '../edit/tile-dialog';
 import { Message } from '../keyboard/message';
 import { DEFAULT_LAYOUT, LayoutName } from '../layout/layout';
+import { MediaPlayer } from '../media/media-player';
+import { MediaItem, MediaKind } from '../media/media-source';
 import { Dwell } from '../scan/dwell';
 import { PointerPlace } from '../scan/pointer-place';
 import { CellPosition, Scan, sameCell } from '../scan/scan';
@@ -47,7 +49,17 @@ import { Switches } from '../scan/switches';
 import { SettingsOpen } from '../settings/settings-open';
 import { Speech } from '../speech/speech';
 import { Back } from './back';
-import { BoardData, Cell, HOME_BOARD_ID, NAMED_SIZES, Tile } from './board-data';
+import {
+  Board,
+  BoardData,
+  Cell,
+  Group,
+  HOME_BOARD_ID,
+  NAMED_SIZES,
+  Tile,
+  VIEWER_BOARDS,
+  mediaKindOf,
+} from './board-data';
 
 /** One cell as the screen draws it, with what its edit buttons need. */
 interface Slot {
@@ -63,11 +75,15 @@ interface Slot {
   /** The id of the board that the Open button goes to, or null when the cell has no Open button. */
   readonly opens: string | null;
   readonly isBack: boolean;
+  /** How an item cell is drawn, or null for a cell of the data files. */
+  readonly item: ItemLook | null;
 }
 
 interface GroupView {
   readonly key: string;
   readonly slots: readonly Slot[];
+  /** Whether the app fills the group with item cells. Such a group is drawn wider. */
+  readonly media: boolean;
 }
 
 /** A cell with its key, before its share in the group that it is drawn in is known. */
@@ -102,6 +118,40 @@ interface Grip {
 interface FocusAsk {
   readonly at: CellPosition;
   readonly tool?: 'edit' | 'remove';
+}
+
+/**
+ * The place that stands for the photo or the video of an overlay board in the dwell press. It
+ * is no cell, so a dwell on it presses nothing and shows the tiles.
+ */
+const STAGE: CellPosition = { group: -1, cell: 0 };
+
+/** Whether a kind of media is shown on an overlay board. Music is not. */
+function isViewed(kind: MediaKind): kind is keyof typeof VIEWER_BOARDS {
+  return Object.hasOwn(VIEWER_BOARDS, kind);
+}
+
+/**
+ * The tile of an item cell. The items are the user's own and change from day to day, so their
+ * cells are made here and are not in the data files.
+ */
+function itemTile(kind: MediaKind, item: MediaItem): Tile {
+  return {
+    id: `media-item/${kind}/${item.id}`,
+    label: item.label,
+    colour: 'light',
+    style: 'key',
+    ...(item.detail !== undefined && { name: `${item.label}, ${item.detail}` }),
+    action: { type: 'media-item', kind, item },
+  };
+}
+
+/** Whether two previews of a photo or a video show the same picture. */
+function samePicture(a: PreviewLook | null, b: PreviewLook | null): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
+  return a.kind !== 'music' && b.kind !== 'music' && a.kind === b.kind && a.url === b.url;
 }
 
 /** The share of a cell with no size in a group of these cells. A new cell takes it too. */
@@ -160,6 +210,7 @@ export class BoardScreen {
   private readonly back = inject(Back);
   private readonly message = inject(Message);
   private readonly speech = inject(Speech);
+  private readonly player = inject(MediaPlayer);
   private readonly switches = inject(Switches);
   protected readonly room = inject(Room);
   private readonly view = inject(DOCUMENT).defaultView;
@@ -179,13 +230,118 @@ export class BoardScreen {
   /** What a group is called in this layout, as "Column" or "Row". */
   protected readonly groupKind = computed(() => (this.layout() === 'rows' ? 'Row' : 'Column'));
 
+  /**
+   * The kind of media that the board is for: the kind of its media group, or the kind that an
+   * overlay board shows. The control tiles of the board act on this kind.
+   */
+  private readonly mediaKind = computed<MediaKind | null>(() => {
+    const board = this.board();
+    return board ? mediaKindOf(board) : null;
+  });
+
+  /**
+   * The board as it is drawn and scanned. A media group gets one cell for each item of the page
+   * on show, and a cell that would do nothing is left out, so nothing is shown that does not
+   * work. In edit mode the board is drawn as the set holds it, so each place on the page is a
+   * place in the set.
+   */
+  private readonly drawn = computed<Board | undefined>(() => {
+    const board = this.board();
+    if (!board || this.edit.isOn()) {
+      return board;
+    }
+    return { ...board, groups: board.groups.map((group) => this.drawnGroup(group)) };
+  });
+
   private readonly scanned = computed<Scanned>(
     () => ({
       id: this.id(),
-      sizes: this.board()?.groups.map((group) => group.cells.length) ?? [],
+      sizes: this.drawn()?.groups.map((group) => group.cells.length) ?? [],
     }),
     { equal: sameScanned },
   );
+
+  /**
+   * Whether the photo or the video on show could not be drawn, so the stage shows nothing while
+   * the screen goes back. It is cleared when another board opens.
+   */
+  private readonly stageFailed = signal(false);
+
+  /**
+   * The photo or the video that an overlay board shows, or null on any other board and after the
+   * photo or the video failed.
+   */
+  protected readonly stage = computed(() => {
+    if (this.stageFailed()) {
+      return null;
+    }
+    const kind = this.mediaKind();
+    const item = this.board()?.overlay && kind ? this.player.viewed(kind) : null;
+    return item?.url && kind ? { kind, label: item.label, url: item.url } : null;
+  });
+
+  /** Whether the board on show is an overlay board. */
+  protected readonly isOverlay = computed(() => this.board()?.overlay === true);
+
+  /** The preview of the cell Photos: the first photo, or null with none. */
+  private readonly photoPreview = computed(() => this.picturePreview('photos'), {
+    equal: samePicture,
+  });
+
+  /** The preview of the cell Video: a still of the first video, or null with none. */
+  private readonly videoPreview = computed(() => this.picturePreview('video'), {
+    equal: samePicture,
+  });
+
+  /**
+   * The preview of the cell Music: the song that plays or is paused, how far it is when the
+   * source knows, and the picture of its album when the source has one. With no song chosen it
+   * is null, and the cell shows its icon and its label.
+   */
+  private readonly musicPreview = computed<PreviewLook | null>(() => {
+    const song = this.player.playing();
+    if (!song) {
+      return null;
+    }
+    const place = this.player.place();
+    const picture = this.player.picture();
+    const progress =
+      place && place.duration > 0
+        ? Math.max(0, Math.min(place.position / place.duration, 1))
+        : undefined;
+    return {
+      kind: 'music',
+      song: song.label,
+      paused: this.player.paused(),
+      ...(song.detail !== undefined && { detail: song.detail }),
+      ...(progress !== undefined && { progress }),
+      ...(picture !== null && { picture }),
+    };
+  });
+
+  /**
+   * Whether the song that plays is kept up to date: while the Music board is on show, and while
+   * the board on show draws the cell Music with its preview, as the home screen does.
+   */
+  private readonly watchesMusic = computed(
+    () =>
+      this.mediaKind() === 'music' ||
+      (this.drawn()?.groups.some((group) =>
+        group.cells.some((cell) => cell.tile.preview === 'music'),
+      ) === true &&
+        this.player.ready('music')),
+  );
+
+  /** The id of the board that the scan was last given. */
+  private scanShownFor = '';
+
+  /** Whether the tiles of an overlay board are shown. They are hidden until the first press. */
+  private readonly tilesShown = signal(false);
+
+  /** Whether the grid is drawn. The grid of an overlay board is drawn only while its tiles are shown. */
+  protected readonly showsGrid = computed(() => !this.isOverlay() || this.tilesShown());
+
+  private readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
 
   private readonly grid = viewChild<ElementRef<HTMLElement>>('grid');
 
@@ -256,7 +412,7 @@ export class BoardScreen {
 
   /** The groups and the cells as the grid draws them. */
   protected readonly groups = computed<GroupView[]>(() => {
-    const board = this.board();
+    const board = this.drawn();
     if (!board) {
       return [];
     }
@@ -274,6 +430,7 @@ export class BoardScreen {
     return drawn.map((cells, index) => ({
       key: `${board.id}/${index}`,
       slots: cells.map((keyed) => this.slotOf(keyed, cells)),
+      media: board.groups[index]?.media !== undefined,
     }));
   });
 
@@ -304,10 +461,16 @@ export class BoardScreen {
     // The scan starts again only when another board comes on show or the groups of this one
     // change in size. A change elsewhere in the set, such as a sync of another board, leaves
     // the highlight where the primary user has it.
+    // On an overlay board the scan is sent to rest even after a pick, so the tiles stay hidden
+    // until the next switch press.
     effect(() => {
-      const { sizes } = this.scanned();
+      const { id, sizes } = this.scanned();
       untracked(() => {
         this.scan.show([...sizes]);
+        if (this.isOverlay()) {
+          this.scan.rest();
+        }
+        this.scanShownFor = id;
         this.dwell.reset();
       });
     });
@@ -322,6 +485,8 @@ export class BoardScreen {
 
     this.scan.picks.pipe(takeUntilDestroyed()).subscribe((position) => this.pressAt(position));
     this.dwell.presses.pipe(takeUntilDestroyed()).subscribe((position) => this.pressAt(position));
+
+    this.watchMedia();
 
     // In `cursor` mode the page hides the arrow of the system, because the screen draws a cursor.
     const page = inject(DOCUMENT).documentElement;
@@ -381,9 +546,46 @@ export class BoardScreen {
     return shareWithNoSize(cells);
   }
 
+  /** A group as it is drawn: a media group with its item cells, and any group without the cells that would do nothing. */
+  private drawnGroup(group: Group): Group {
+    const cells = group.cells.filter((cell) => this.works(cell.tile));
+    if (group.media === undefined) {
+      return { ...group, cells };
+    }
+    const kind = group.media;
+    const items = this.player.page(kind).map((item): Cell => ({ tile: itemTile(kind, item) }));
+    return { ...group, cells: [...cells, ...items] };
+  }
+
+  /**
+   * Whether a press on a tile would do something now. A tile that opens a media board works
+   * while that kind is ready, and a tile that turns the page works while there is a page to
+   * turn to. Every other tile works.
+   */
+  private works(tile: Tile): boolean {
+    const action = tile.action;
+    if (action?.type === 'open') {
+      const kind = this.data
+        .board(action.board)
+        ?.groups.find((group) => group.media !== undefined)?.media;
+      return kind === undefined || this.player.ready(kind);
+    }
+    if (action?.type === 'media-page') {
+      const kind = this.mediaKind();
+      return (
+        kind !== null &&
+        (action.direction === 'next'
+          ? this.player.hasNextPage(kind)
+          : this.player.hasPreviousPage(kind))
+      );
+    }
+    return true;
+  }
+
   private slotOf({ key, cell }: KeyedCell, cells: readonly KeyedCell[]): Slot {
     const { tile } = cell;
     const opened = tile.action?.type === 'open' ? tile.action.board : null;
+    const item = tile.action?.type === 'media-item' ? tile.action.item : null;
     return {
       key,
       cell,
@@ -396,12 +598,36 @@ export class BoardScreen {
       canRemove: canRemove(tile),
       opens: opened,
       isBack: tile.action?.type === 'back',
+      item: item && {
+        ...(item.detail !== undefined && { detail: item.detail }),
+        playing: this.player.playing()?.id === item.id,
+      },
     };
+  }
+
+  /** The preview that a cell draws, or null for a cell that has none. */
+  protected previewOf(tile: Tile): PreviewLook | null {
+    switch (tile.preview) {
+      case 'photos':
+        return this.photoPreview();
+      case 'video':
+        return this.videoPreview();
+      case 'music':
+        return this.musicPreview();
+      default:
+        return null;
+    }
+  }
+
+  /** The preview of a photo or a video: the first item of its list, when it has an address. */
+  private picturePreview(kind: 'photos' | 'video'): PreviewLook | null {
+    const url = this.player.preview(kind)?.url;
+    return url === undefined ? null : { kind, url };
   }
 
   /** The name of a group for screen readers, such as "Column 1 of 2" or "Row 1 of 2". */
   protected groupName(index: number): string {
-    return `${this.groupKind()} ${index + 1} of ${this.board()?.groups.length ?? 0}`;
+    return `${this.groupKind()} ${index + 1} of ${this.drawn()?.groups.length ?? 0}`;
   }
 
   /** The value of an attribute that is either there or not. */
@@ -454,7 +680,11 @@ export class BoardScreen {
 
   /** Runs the action of the cell that the scan picked or that a dwell pressed. */
   private pressAt(position: CellPosition): void {
-    const tile = this.board()?.groups[position.group]?.cells[position.cell]?.tile;
+    if (sameCell(position, STAGE)) {
+      this.showTiles();
+      return;
+    }
+    const tile = this.drawn()?.groups[position.group]?.cells[position.cell]?.tile;
     if (tile) {
       this.onPress(tile);
     }
@@ -489,6 +719,8 @@ export class BoardScreen {
       // A tile with no action does nothing.
       return;
     }
+    // A pick on an overlay board does its action and hides the tiles again.
+    this.hideTiles();
     // Only a tile that speaks starts or stops a speech. The other actions let it run on.
     switch (action.type) {
       case 'open':
@@ -518,16 +750,48 @@ export class BoardScreen {
       case 'caps':
         this.message.toggleCaps();
         break;
+      case 'media-item':
+        this.pickItem(action.kind, action.item);
+        break;
+      case 'media-toggle':
+        this.toggleMedia();
+        break;
+      case 'media-next':
+        this.stepMedia(1);
+        break;
+      case 'media-previous':
+        this.stepMedia(-1);
+        break;
+      case 'media-seek':
+        this.seek(action.seconds);
+        break;
+      case 'media-page': {
+        const kind = this.mediaKind();
+        if (kind) {
+          this.player.turn(kind, action.direction);
+        }
+        break;
+      }
+      case 'overlay-close':
+        // Close hides the tiles, which every pick on an overlay board does, and nothing else.
+        break;
       default:
         // Every action type has a case above. A new type does not compile until it has one too.
         action satisfies never;
     }
   }
 
-  /** Opens a board. A picked cell and the Open button of edit mode both end here. */
+  /**
+   * Opens a board. A picked cell and the Open button of edit mode both end here.
+   * The home board opens at the address of the home screen, which the list of Back already holds
+   * when the session started at home. The list is then cut back to home, so a later Back never
+   * returns to a board that was open before, such as the photo viewer that Exit leaves.
+   */
   protected open(boardId: string): void {
     this.tell('');
-    void this.router.navigate(['/board', boardId]);
+    void (boardId === HOME_BOARD_ID
+      ? this.router.navigateByUrl('/')
+      : this.router.navigate(['/board', boardId]));
   }
 
   /** Goes to the previous board. The Back cell and the Go back button of edit mode both end here. */
@@ -539,6 +803,145 @@ export class BoardScreen {
   /** Tells screen readers the message as it stands after a key has changed it. */
   private tellMessage(): void {
     this.tell(this.message.text());
+  }
+
+  // Media. The player holds the lists and plays the songs. The video is an element of this
+  // screen, so the screen pauses it and jumps in it.
+
+  /** An item cell was picked. A song plays on this board, and a photo or a video opens its board. */
+  private pickItem(kind: MediaKind, item: MediaItem): void {
+    // The player opens the home screen itself when the source has gone, so nothing waits here.
+    void this.player.pick(kind, item);
+    if (isViewed(kind)) {
+      this.open(VIEWER_BOARDS[kind]);
+    }
+  }
+
+  /** Play or pause. On the video board it is the video, and on any other board the song. */
+  private toggleMedia(): void {
+    const video = this.video()?.nativeElement;
+    if (!video) {
+      void this.player.toggle();
+    } else if (video.paused) {
+      // A video that cannot play stays paused, and the tile can be picked again.
+      video.play().catch(() => undefined);
+    } else {
+      video.pause();
+    }
+  }
+
+  /** Next and Previous. On the Photos viewer they change the photo, and on the Music board the song. */
+  private stepMedia(direction: 1 | -1): void {
+    const kind = this.mediaKind();
+    if (kind === 'music') {
+      void (direction === 1 ? this.player.next() : this.player.previous());
+    } else if (kind === 'photos') {
+      this.player.step(kind, direction);
+    }
+  }
+
+  /** Jumps in the video by a number of seconds, and stops at its start and at its end. */
+  private seek(seconds: number): void {
+    const video = this.video()?.nativeElement;
+    if (video) {
+      const end = Number.isFinite(video.duration) ? video.duration : Infinity;
+      video.currentTime = Math.max(0, Math.min(video.currentTime + seconds, end));
+    }
+  }
+
+  /** A press or a click on the photo or the video. It shows the tiles and picks nothing. */
+  protected onStagePress(): void {
+    this.dwell.interrupt();
+    this.showTiles();
+  }
+
+  /** The pointer moved on the photo or the video. In `dwell` mode a pointer that rests there shows the tiles. */
+  protected onStagePointer(event: PointerEvent): void {
+    if (event.pointerType !== 'touch' && !this.tilesShown()) {
+      this.dwell.pointer(STAGE, event.clientX, event.clientY);
+    }
+  }
+
+  protected onStageLeave(): void {
+    this.dwell.leave(STAGE);
+  }
+
+  /**
+   * The photo or the video on show cannot be drawn, for example because the Mac app cannot decode
+   * it. The screen goes back to the Photos or the Video board and tells screen readers why. The
+   * item is left out when that board lists its items again, so it is not offered again until the
+   * app starts again.
+   */
+  protected onStageError(): void {
+    const shown = this.stage();
+    const kind = this.mediaKind();
+    const item = kind && this.player.viewed(kind);
+    if (!shown || !kind || !item) {
+      // The stage is already empty, so the screen is going back from an earlier fault.
+      return;
+    }
+    this.player.drop(kind, item);
+    this.stageFailed.set(true);
+    this.goBack();
+    this.tell(`${shown.label} ${shown.kind === 'video' ? 'cannot be played' : 'cannot be shown'}`);
+  }
+
+  private showTiles(): void {
+    if (this.isOverlay() && !this.tilesShown()) {
+      this.tilesShown.set(true);
+      this.tell('Controls shown');
+    }
+  }
+
+  /** Hides the tiles of an overlay board and sends the scan to rest, so the next press shows them again. */
+  private hideTiles(): void {
+    if (this.isOverlay() && this.tilesShown()) {
+      this.tilesShown.set(false);
+      this.scan.rest();
+      this.dwell.reset();
+      this.tell('Controls hidden');
+    }
+  }
+
+  /** Keeps the media of the board on show in step with the player and the scan. */
+  private watchMedia(): void {
+    // The home screen asks which kinds are ready each time it opens, and again when the
+    // settings panel closes, because the caregiver may have changed where the music comes from.
+    effect(() => {
+      if (this.id() === HOME_BOARD_ID && !this.settingsOpen.isOpen()) {
+        untracked(() => void this.player.refresh());
+      }
+    });
+
+    // While the Music board or the cell Music of the home screen is on show, the song that
+    // plays is kept up to date. A source that asks a service does so at its own pace.
+    effect((onCleanup) => {
+      if (this.watchesMusic()) {
+        onCleanup(untracked(() => this.player.watch()));
+      }
+    });
+
+    // The tiles of an overlay board are hidden when the board opens. The first switch press
+    // starts the scan and picks nothing, as on every board, and that shows the tiles.
+    effect(() => {
+      this.id();
+      untracked(() => {
+        this.tilesShown.set(false);
+        this.stageFailed.set(false);
+      });
+    });
+    // A scan that still runs from the board before, which the scan has not been given this
+    // board for yet, shows nothing.
+    effect(() => {
+      if (this.scan.state().phase !== 'rest' && this.scanShownFor === this.id()) {
+        untracked(() => this.showTiles());
+      }
+    });
+
+    // The page hides the header and the footer while an overlay board is on show.
+    const page = inject(DOCUMENT).documentElement;
+    effect(() => page.toggleAttribute('data-overlay', this.isOverlay()));
+    inject(DestroyRef).onDestroy(() => page.removeAttribute('data-overlay'));
   }
 
   // Edit mode. Each change below is stored and synced at once, and told to screen readers.
@@ -554,7 +957,7 @@ export class BoardScreen {
 
   /** The number of cells in each group of the board, as the set holds them. */
   private groupSizes(): number[] {
-    return this.board()?.groups.map((group) => group.cells.length) ?? [];
+    return this.drawn()?.groups.map((group) => group.cells.length) ?? [];
   }
 
   /**

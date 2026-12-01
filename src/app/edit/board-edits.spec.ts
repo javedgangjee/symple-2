@@ -154,6 +154,9 @@ const PRODUCED: Readonly<Record<string, () => BoardSet>> = {
   BE17: () => setBoard(BUILT_IN, 'needs', { title: 'Care', layout: 'rows' }),
 };
 
+/** The third column of the home board, which holds the cells of the three media boards. */
+const HOME_MEDIA = ['home-music', 'home-photos', 'home-video'];
+
 describe('The changes to a set', () => {
   it('BE1: a cell that speaks is added to the group of Needs with the fewest cells', () => {
     const set = PRODUCED['BE1']();
@@ -177,10 +180,11 @@ describe('The changes to a set', () => {
   it('BE2: the first of two groups that tie for the fewest cells gets the new cell', () => {
     const set = PRODUCED['BE2']();
     const [made] = newTiles(BUILT_IN, set);
-    expect(layout(BUILT_IN, 'home').map((cells) => cells.length)).toEqual([2, 2]);
+    expect(layout(BUILT_IN, 'home').map((cells) => cells.length)).toEqual([2, 2, 3]);
     expect(layout(set, 'home')).toEqual([
       ['my-boards', 'needs', made.id],
       ['quick-phrases', 'keyboards'],
+      HOME_MEDIA,
     ]);
   });
 
@@ -232,7 +236,7 @@ describe('The changes to a set', () => {
 
   it('BE9: the cell that opens My boards is removed, and every board stays in the set', () => {
     const set = PRODUCED['BE9']();
-    expect(layout(set, 'home')).toEqual([['needs'], ['quick-phrases', 'keyboards']]);
+    expect(layout(set, 'home')).toEqual([['needs'], ['quick-phrases', 'keyboards'], HOME_MEDIA]);
     expect(set.boards).toEqual(
       BUILT_IN.boards.map((item) => (item.id === 'home' ? board(set, 'home') : item)),
     );
@@ -244,7 +248,7 @@ describe('The changes to a set', () => {
   it('BE10: the cell that opens Keyboards, a locked board, is removed, and the keyboards stay in the set', () => {
     expect(board(BUILT_IN, 'keyboards').locked).toBe(true);
     const set = PRODUCED['BE10']();
-    expect(layout(set, 'home')).toEqual([['my-boards', 'needs'], ['quick-phrases']]);
+    expect(layout(set, 'home')).toEqual([['my-boards', 'needs'], ['quick-phrases'], HOME_MEDIA]);
     const kept = ['keyboards', 'keyboard', 'keyboard-abc', 'keyboard-vowels', 'keyboard-numbers'];
     for (const id of kept) {
       expect(board(set, id), id).toEqual(board(BUILT_IN, id));
@@ -320,6 +324,7 @@ describe('The changes to a set', () => {
     expect(layout(set, 'home')).toEqual([
       ['my-boards', 'needs', made[0].id],
       ['quick-phrases', 'keyboards'],
+      HOME_MEDIA,
     ]);
   });
 

@@ -9,6 +9,13 @@
   --glass-panel: 80%;
   /* The settings panel is more solid than the sign in card, so its text keeps its contrast over any board. */
   --glass-settings: 92%;
+  /* The tiles over a photo or a video are mostly clear, so the picture is seen through them. */
+  --glass-overlay: 16%;
+  --blur-overlay: blur(3px);
+  /* The two fixed colours of an overlay tile. They are the same in every theme, because the */
+  /* picture behind the tile has nothing to do with the theme. Light on dark is 17:1. */
+  --overlay-dark: oklch(0.2 0 0);
+  --overlay-light: oklch(0.985 0 0);
   --blur: blur(22px) saturate(1.7);
   --blur-settings: blur(30px) saturate(1.8);
   /* The bright rim. A line of light along the top edge, a faint line all round, and a soft glow inside the bottom edge. */
@@ -39,9 +46,65 @@ body {
     radial-gradient(45vmax 40vmax at 62% 30%, var(--blob3), transparent 65%);
 }
 
+/* While an overlay board is on show the photo or the video has the whole window. The board */
+/* screen marks the page, and the header and the footer are not drawn. */
+:root[data-overlay] :is(app-header, app-footer) {
+  display: none;
+}
+
+/* An overlay tile is clear glass, so its fill cannot give its label a contrast. The label and */
+/* the icon each lie on a dark plate of their own, in a light ink, which keeps 4.5:1 over any */
+/* picture. The tile has a light edge with a dark line round it, so its shape keeps 3:1 against */
+/* a dark picture and against a light one. */
+.grid[data-overlay] .cell {
+  background-color: color-mix(in oklab, var(--overlay-dark) var(--glass-overlay), transparent);
+  background-image: none;
+  -webkit-backdrop-filter: var(--blur-overlay);
+  backdrop-filter: var(--blur-overlay);
+  color: var(--overlay-light);
+  box-shadow:
+    inset 0 0 0 2px var(--overlay-light),
+    0 0 0 2px var(--overlay-dark);
+}
+
+.grid[data-overlay] .cell .label {
+  padding: 0.15em 0.5em;
+  border-radius: 0.4em;
+  background: var(--overlay-dark);
+  color: var(--overlay-light);
+}
+
+/* The rule names the cell element as well, so it wins over the rule of the cell for a bare icon. */
+.grid[data-overlay] app-cell .cell app-icon {
+  padding: clamp(3px, 5cqmin, 14px);
+  border-radius: 50%;
+  background: var(--overlay-dark);
+  color: var(--overlay-light);
+}
+
+/* The scan highlight and the focus ring are light with a dark line round them, for the same */
+/* reason. The highlighted tile is also solid, so it stands out from the clear ones. */
+.grid[data-overlay] app-cell[data-scan] .cell,
+.grid[data-overlay] .cell:hover,
+.grid[data-overlay] .cell:focus-visible {
+  outline-color: var(--overlay-light);
+  background-color: var(--overlay-dark);
+  box-shadow:
+    inset 0 0 0 2px var(--overlay-light),
+    0 0 0 2px var(--overlay-dark),
+    0 0 0 calc(3px + var(--ring) + 2px) var(--overlay-dark);
+}
+
+/* A picked tile swaps its two colours for the post click delay, as on every board. */
+.grid[data-overlay] app-cell[data-confirmed] .cell {
+  background-color: var(--overlay-light);
+}
+
 /* People who ask for less transparency get solid surfaces and no blur. */
 @media (prefers-reduced-transparency: reduce) {
   :root {
+    --glass-overlay: 100%;
+    --blur-overlay: none;
     --glass-dark: 100%;
     --glass-grey: 100%;
     --glass-soft: 100%;

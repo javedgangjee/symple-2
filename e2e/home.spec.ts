@@ -17,26 +17,35 @@ import { test } from './support/firebase';
 
 const HOME_CELLS = ['My boards', 'Needs', 'Quick phrases', 'Keyboards'];
 
-test('E1: home holds two groups and four cells', async ({ page }) => {
+test('E1: home holds four cells in two groups and an empty third group', async ({ page }) => {
   await openBoard(page, 'home');
-  await expect(page.locator('main .group')).toHaveCount(2);
+  // The third group holds Music, Photos and Video. The web app hides Music while Spotify is not
+  // connected and has no source for Photos and Video, so the group is drawn empty in its place.
+  await expect(page.locator('main .group')).toHaveCount(3);
+  await expect(page.locator('main .group[data-empty]')).toHaveCount(1);
+  await expect(page.locator('main .group').nth(2)).toHaveAttribute('data-empty', '');
   expect(await cellNames(page)).toEqual(HOME_CELLS);
   for (const name of ['Devices', 'Messaging', 'Music', 'Photos', 'Video', 'Games', 'Back']) {
     await expect(page.getByRole('button', { name })).toHaveCount(0);
   }
 });
 
-/** Checks that the four home cells have the same size and that each group is filled by its two cells. */
+/**
+ * Checks that the four home cells have the same size, that each of the first two groups is
+ * filled by its two cells, and that the third group, whose media cells are hidden, is empty.
+ */
 function expectEqualCells(layout: ScreenLayout): void {
   const boxes = layout.groups.flatMap((group) => group.cells.map((item) => item.box));
-  expect(layout.groups.map((group) => group.cells.length)).toEqual([2, 2]);
+  expect(layout.groups.map((group) => group.cells.length)).toEqual([2, 2, 0]);
   for (const box of boxes) {
     expect(Math.abs(box.width - boxes[0].width)).toBeLessThanOrEqual(2);
     expect(Math.abs(box.height - boxes[0].height)).toBeLessThanOrEqual(2);
   }
 }
 
-test('E2: with nothing stored home is two columns of two equal cells', async ({ page }) => {
+test('E2: with nothing stored home is two columns of two equal cells and an empty third column', async ({
+  page,
+}) => {
   await openBoard(page, 'home');
   const layout = await measure(page);
   const [first, second] = layout.groups;
@@ -46,7 +55,9 @@ test('E2: with nothing stored home is two columns of two equal cells', async ({ 
   expectEqualCells(layout);
 });
 
-test('E3: with rows stored home is two rows of two equal cells', async ({ page }) => {
+test('E3: with rows stored home is two rows of two equal cells and an empty third row', async ({
+  page,
+}) => {
   await openBoard(page, 'home', { layout: 'rows' });
   const layout = await measure(page);
   const [first, second] = layout.groups;

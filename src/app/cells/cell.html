@@ -3,42 +3,113 @@
   [class]="classes()"
   [attr.aria-label]="name()"
   [attr.aria-pressed]="pressed()"
+  [attr.aria-current]="item()?.playing ? 'true' : null"
   (click)="press.emit(tile())"
 >
   @let shown = tile();
-  @switch (shown.style) {
-    @case ('symbol') {
-      <!-- A symbol tile shows its symbol, or else its icon where the symbol would be. -->
-      <span class="plate">
-        @if (shown.symbol) {
-          <img [src]="'symbols/' + shown.symbol" alt="" draggable="false" />
-        } @else if (shown.icon; as icon) {
-          <app-icon [name]="icon" />
+  @let listed = item();
+  @if (listed) {
+    <!-- An item cell is a line of a list: its name, a second line when it has one, and a sign while it plays. -->
+    <!-- The space between the two lines keeps the words apart in the text of the cell, so the -->
+    <!-- name for screen readers holds the text that is shown (WCAG 2.5.3). The lines lie in a flex -->
+    <!-- column, so the space is not drawn. -->
+    <span class="lines">
+      <span class="label">{{ label() }}</span>
+      @if (listed.detail) {
+        &ngsp;<span class="detail">{{ listed.detail }}</span>
+      }
+    </span>
+    @if (listed.playing) {
+      <app-icon name="lucide:volume-2" />
+    }
+  } @else if (look(); as previewed) {
+    <!-- A preview is a picture only. The cell stays one button, the pictures are hidden from -->
+    <!-- screen readers, and nothing inside takes the focus. The look follows context/design/home.html. -->
+    @if (previewed.kind === 'music') {
+      <!-- The cell Music is a small player: a sign, the song over its second line, and how far it is. -->
+      @if (previewed.picture; as picture) {
+        <span class="picture">
+          <img [src]="picture" alt="" draggable="false" (error)="fail(picture)" />
+        </span>
+      }
+      @if (previewed.paused) {
+        <svg class="sign" data-sign="play" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.1-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"
+          />
+        </svg>
+      } @else {
+        <svg class="sign" data-sign="pause" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="6.5" y="5" width="3.6" height="14" rx="1.2" />
+          <rect x="13.9" y="5" width="3.6" height="14" rx="1.2" />
+        </svg>
+      }
+      <span class="foot">
+        <span class="track">
+          <span class="song">{{ previewed.song }}</span>
+          @if (previewed.detail) {
+            &ngsp;<span class="about">{{ previewed.detail }}</span>
+          }
+        </span>
+        @if (previewed.progress !== undefined) {
+          <span class="bar"><span [style.width.%]="previewed.progress * 100"></span></span>
+        }
+      </span>
+    } @else {
+      <!-- The first photo, or a still of the first video, fills the cell. The video never plays. -->
+      <span class="picture">
+        @if (previewed.kind === 'video') {
+          <video
+            preload="auto"
+            playsinline
+            disablepictureinpicture
+            aria-hidden="true"
+            [muted]="true"
+            [src]="previewed.url"
+            (loadedmetadata)="still($event)"
+            (error)="fail(previewed.url)"
+          ></video>
+        } @else {
+          <img [src]="previewed.url" alt="" draggable="false" (error)="fail(previewed.url)" />
         }
       </span>
       <span class="label">{{ label() }}</span>
     }
-    @case ('message') {
-      <span class="text"
-        ><span>{{ message.text() }}<span class="caret" aria-hidden="true"></span></span
-      ></span>
-    }
-    @case ('key') {
-      @if (shown.icon; as icon) {
-        <app-icon [name]="icon" />
-        @if (shown.caption) {
-          <span class="label">{{ label() }}</span>
-        }
-      } @else {
+  } @else {
+    @switch (shown.style) {
+      @case ('symbol') {
+        <!-- A symbol tile shows its symbol, or else its icon where the symbol would be. -->
+        <span class="plate">
+          @if (shown.symbol) {
+            <img [src]="'symbols/' + shown.symbol" alt="" draggable="false" />
+          } @else if (shown.icon; as icon) {
+            <app-icon [name]="icon" />
+          }
+        </span>
         <span class="label">{{ label() }}</span>
       }
-    }
-    @default {
-      @if (shown.icon; as icon) {
-        <!-- The crop keeps a bleed icon inside the rounded corners of the cell. -->
-        <span class="crop"><app-icon [name]="icon" /></span>
+      @case ('message') {
+        <span class="text"
+          ><span>{{ message.text() }}<span class="caret" aria-hidden="true"></span></span
+        ></span>
       }
-      <span class="label">{{ label() }}</span>
+      @case ('key') {
+        @if (shown.icon; as icon) {
+          <app-icon [name]="icon" />
+          @if (shown.caption) {
+            <span class="label">{{ label() }}</span>
+          }
+        } @else {
+          <span class="label">{{ label() }}</span>
+        }
+      }
+      @default {
+        @if (shown.icon; as icon) {
+          <!-- The crop keeps a bleed icon inside the rounded corners of the cell. -->
+          <span class="crop"><app-icon [name]="icon" /></span>
+        }
+        <span class="label">{{ label() }}</span>
+      }
     }
   }
 </button>
