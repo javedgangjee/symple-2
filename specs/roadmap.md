@@ -26,7 +26,7 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 
 ## Media
 
-14. **Music, photos and video.** The user picks and plays music, looks through photos, and picks and watches a video, all alone. The three activities are built in one feature. Covers: Capabilities (activities), Product Purpose. Status: planned.
+14. **Music, photos and video.** The user picks and plays music, looks through photos, and picks and watches a video, all alone. The three activities are built in one feature. Covers: Capabilities (activities), Product Purpose. Status: in progress.
 
 ## Keyboard
 
@@ -40,7 +40,7 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 
 ## Later
 
-20. **Streaming services on Mac and iPad.** The Mac and iPad apps play music from Spotify and Apple Music and video from YouTube, as the web version already does. Covers: the media decision of 2026-11-16. Status: planned.
+20. **Streaming services on Mac and iPad.** The iPad app plays music from Spotify, and the Mac and iPad apps play music from Apple Music and video from YouTube. The web version and the Mac app have Spotify from feature 14, and the web version gets Apple Music, YouTube and photos here if the user asks for them. Covers: the media decision of 2026-11-16. Status: planned.
 21. **OBF support.** The caregiver imports boards from Open Board Format files and exports Symple boards to that format, so boards can move between Symple and other AAC apps. Covers: added to scope on 2026-11-16, the data rule in tech-stack.md. Status: planned.
 22. **Ask a language model.** The user writes a question with the keyboard, sends it to a language model and reads the answer, on a screen laid out like the messaging screen. Covers: added to scope on 2026-11-16, the messaging mockup, the patent rule in tech-stack.md. Status: planned.
 
@@ -52,7 +52,6 @@ Each question must be answered in the plan of the feature it names.
 - Feature 11: whether Firebase Auth keeps the sign in inside Capacitor.
 - Feature 11: whether the iPad app works in portrait. Features before it are built and tested in landscape only.
 - Feature 11: the end to end tests run in Chromium only until then. The plan must add WebKit.
-- Feature 14: what the web version shows for photos, because a browser cannot read the device's photo library and no streaming service covers photos.
 - Feature 17: when the timed games are added, and how slow they run.
 - Feature 18: where the Twilio keys are kept and how incoming texts reach the app. The two candidates are Firebase functions with Firestore, and Twilio Conversations.
 - Feature 21: how an OBF grid of rows and columns maps to Symple's groups and cell sizes, and what happens to an OBF button that Symple cannot show.
@@ -181,6 +180,16 @@ Each question must be answered in the plan of the feature it names.
 - Feature 10: the Mac app speaks in `dwell` mode with no key press or click after a start, and it spoke a message of about 60 seconds to its end. Checks H3 and H4 of its validation.md, which try speech before any key press and a long text, passed on 2026-11-28.
 - Feature 10: findings 1, 2, 3 and 7 of its review were fixed on 2026-11-27. Findings 4, 5 and 6, which are all low, were left as they are.
 - Feature 10: the feature was merged on 2026-11-28 with step 7 of its plan.md not done. The plan allows that. Until the user signs, notarizes and publishes the app, the Mac app has no public download.
+
+## Decisions made on 2026-11-28, on feature 14
+
+- Feature 14: in the web version, music comes from Spotify only, built after the user's own project `spotify-shuffler`. The Mac app gets Spotify too, beside the songs on the Mac, which brings Spotify for the Mac app forward from feature 20. This replaces the decision of 2026-11-16 that named Apple Music and YouTube.
+- Feature 14: the web version has no photos and no video. This answers the open question on photos in the web version.
+- Feature 14: Apple Music is not built at all for now.
+- Feature 14: a photo or a video fills the whole window. Its tiles are clear glass over it, show at the first switch press or click and hide after a pick. Exit leaves the photo or the video, and Close hides the tiles.
+- Feature 14: PRODUCT.md got a sixth principle, that nothing is shown that does not work. A cell that opens music, photos or video is shown only while the user can use it now. The settings panel tells the caregiver what is missing, and no board does.
+- Feature 14: the Mac app reads plain files from `~/Music`, `~/Pictures` and `~/Movies`. The library of the Photos app and `.heic` photos are left for later.
+- Feature 14: Symple controls a Spotify app that is open on some device, as `spotify-shuffler` does, and plays no Spotify sound itself. Each user needs Spotify Premium. The settings panel tells the caregiver whether a Spotify device is found.
 
 ## Skipped checks
 

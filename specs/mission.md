@@ -30,7 +30,7 @@ The primary user completes each activity without asking a helper.
 
 ## Principles
 
-The five product principles in PRODUCT.md apply to every feature. In short, they are independence, switch access first, few large targets, one home screen for all activities, and setup kept with the caregiver.
+The six product principles in PRODUCT.md apply to every feature. In short, they are independence, switch access first, few large targets, one home screen for all activities, setup kept with the caregiver, and nothing shown that does not work.
 
 ## Out of scope
 
