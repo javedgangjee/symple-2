@@ -168,9 +168,9 @@ The case is in `src/app/media/media-player.spec.ts` and uses the fake source. It
 
 ### A10. Previews on the three home cells (3, 12)
 
-Commands: `npm test` for PV1 to PV9, `npm run e2e:mac` for MA33 to MA35, and `npm run e2e` for SP14
+Commands: `npm test` for PV1 to PV10, `npm run e2e:mac` for MA33 to MA35, and `npm run e2e` for SP14
 
-The user asked for the previews on 2026-11-30. PV1 and PV2 are in `src/app/boards/board-data.spec.ts`. PV3 to PV8 are in `src/app/boards/board-screen.spec.ts` and PV9 is in `src/app/media/media-player.spec.ts`, and they use the fake source. MA33 to MA35 are in `e2e/electron/mac-app.spec.ts` and use the made-up folders. SP14 is in `e2e/media.spec.ts` and uses the canned Spotify.
+The user asked for the previews on 2026-11-30. PV1 and PV2 are in `src/app/boards/board-data.spec.ts`. PV3 to PV8 and PV10 are in `src/app/boards/board-screen.spec.ts` and PV9 is in `src/app/media/media-player.spec.ts`, and they use the fake source. MA33 to MA35 are in `e2e/electron/mac-app.spec.ts` and use the made-up folders. SP14 is in `e2e/media.spec.ts` and uses the canned Spotify.
 
 | Case | Input | Expected result |
 | ---- | ----- | --------------- |
@@ -183,7 +183,8 @@ The user asked for the previews on 2026-11-30. PV1 and PV2 are in `src/app/board
 | PV7 | The picture of the cell Photos fires `error`. | The cell shows its icon and its label, and no picture. |
 | PV8 | The source gives a picture of the album for the song that plays. Then it gives none. | The cell Music draws the picture behind the player. Then it draws none. |
 | PV9 | The player lists the photos and the videos. Then the source holds no photos. | The preview of the photos is Photo 1 and that of the videos is Video 1. Then the photos have no preview. |
-| MA33 | The home screen of the Mac app is shown. | The picture of the cell Photos is Photo 1 with a natural width above 0. The video of the cell Video holds a frame, is muted and is paused. |
+| PV10 | The video of the cell Video says that it is 100 seconds long. | The video stands at 10 seconds and does not play. |
+| MA33 | The home screen of the Mac app is shown. | The picture of the cell Photos is Photo 1 with a natural width above 0. The video of the cell Video holds a frame a tenth of the way in, is muted and is paused. |
 | MA34 | Song 2 is picked, Back is picked, and two seconds pass. Then the cell Music is picked in `step` mode. | The cell Music shows Song 2 and its progress line has grown. The pick opens the Music board. |
 | MA35 | The home screen with a white photo and with a black photo as the first photo, in every theme. | axe finds nothing against WCAG 2.2 Level AA, and the labels Photos and Video have a contrast of at least 4.5 to 1 against what lies behind them. |
 | SP14 | Spotify is connected and the canned Spotify says that Song 5 plays, with a picture of the album. The home screen is shown. | The cell Music shows Song 5 and its second line, and draws the picture of the album. |

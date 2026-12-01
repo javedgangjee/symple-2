@@ -66,6 +66,7 @@
             aria-hidden="true"
             [muted]="true"
             [src]="previewed.url"
+            (loadedmetadata)="still($event)"
             (error)="fail(previewed.url)"
           ></video>
         } @else {

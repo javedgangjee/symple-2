@@ -1222,6 +1222,15 @@ describe('BoardScreen with the media boards', () => {
     expect(music.querySelector('.song')?.textContent?.trim()).toBe('Song 2');
   });
 
+  it('PV10: the still of the cell Video is the frame a tenth of the way into the video', async () => {
+    await drawBoard('home');
+    const still = cellNamed('Video').querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(still, 'duration', { configurable: true, value: 100 });
+    still.dispatchEvent(new Event('loadedmetadata'));
+    expect(still.currentTime).toBe(10);
+    expect(still.paused).toBe(true);
+  });
+
   it('BS3 of feature 14: the media group of the Photos board holds Photo 1 to Photo 6', async () => {
     await drawBoard('photos');
     expect(cellNames()).toEqual([

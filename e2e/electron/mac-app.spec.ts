@@ -762,15 +762,15 @@ test('MA33: the cell Photos shows Photo 1 and the cell Video holds a still of Vi
   await expect(photoPreview(page)).toHaveAttribute('src', /\/Photo%201\.png$/);
   await expect(videoPreview(page)).toHaveAttribute('src', /\/Video%201\.mp4$/);
   await expectPreviewsDrawn(page);
-  // A moment later the video is still paused at its start, so it does not play.
+  // A moment later the video is still paused a tenth of the way in, so it does not play.
   await page.waitForTimeout(500);
   expect(
     await videoPreview(page).evaluate((element: HTMLVideoElement) => ({
       muted: element.muted,
       paused: element.paused,
-      time: element.currentTime,
+      atATenth: Math.abs(element.currentTime - element.duration / 10) < 0.1,
     })),
-  ).toEqual({ muted: true, paused: true, time: 0 });
+  ).toEqual({ muted: true, paused: true, atATenth: true });
 });
 
 test('MA34: home shows Song 2 in the cell Music with a progress line that grows, and the pick opens the Music board', async ({

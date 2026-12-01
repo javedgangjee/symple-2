@@ -99,6 +99,17 @@ export class Cell {
     this.failed.set(url);
   }
 
+  /**
+   * The video of the preview knows its length. Many videos open on a black frame, so the still
+   * is the frame a tenth of the way in. The video is never played.
+   */
+  protected still(event: Event): void {
+    const video = event.target as HTMLVideoElement;
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      video.currentTime = video.duration / 10;
+    }
+  }
+
   protected readonly label = computed(() => {
     const { label, action } = this.tile();
     return action?.type === 'type' && action.text === label ? this.message.cased(label) : label;
