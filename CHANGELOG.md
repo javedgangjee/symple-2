@@ -17,10 +17,26 @@ This file records what changed in Symple for a person who reads or runs the proj
 - Feature 10 signs the Mac app ad hoc when the environment holds no signing values, and signs it with a Developer ID and notarizes it when `APPLE_TEAM_ID`, `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` are set. The Mac app has no public download yet.
 - Feature 10 adds unit tests of the Electron code with `npm run test:mac`, end to end tests of the Mac app with `npm run e2e:mac`, and `node scripts/check-mac.mjs`, which checks the package.
 - Feature 10 adds a Mac app section to `README.md`.
+- Feature 14 adds the cells Music, Photos and Video in a third column of the home screen. A cell is drawn only while its kind has something the user can play or show now.
+- Feature 14 adds the boards Music, Photos and Video, which list the songs, the photos or the videos six to a page, with the tiles More and Previous page to turn the page. The five boards of the feature carry `locked: true`.
+- Feature 14 lets the user play a song with the tiles Play or pause, Next song and Previous song. The music keeps playing when the user leaves the board, and a song of the Mac pauses while Symple speaks a phrase.
+- Feature 14 shows a picked photo or video over the whole window with no header and no footer. The first switch press or click shows a row of clear glass tiles over it, and a pick hides them again.
+- Feature 14 gives the photo viewer the tiles Previous photo, Next photo, Close and Exit, and the video player the tiles Play or pause, Back 10 seconds, Forward 10 seconds, Close and Exit. Exit opens the home screen.
+- Feature 14 makes the Mac app read plain files from `~/Music`, `~/Pictures` and `~/Movies` through the addresses under `app://symple/media/`.
+- Feature 14 skips a song, a photo or a video that the Mac app cannot play or draw, and leaves it out of later lists.
+- Feature 14 adds music from Spotify in the web app and the Mac app. The caregiver connects Spotify and picks a playlist in the new Music category of the settings panel, and Symple tells a Spotify app that is open on a device of the account what to play. The account needs Spotify Premium.
+- Feature 14 makes the Music category say whether a Spotify player is found, with a button Check again, and say when the picked playlist has no songs that Symple can play or its songs cannot be read.
+- Feature 14 adds the setting Music from to the Mac app, with the values This Mac and Spotify. It is stored under `symple.musicSource` on the device only, as are the Spotify sign in and the picked playlist.
+- Feature 14 registers the scheme `symple` for the Mac app, so Spotify can return to `symple://spotify-callback` after the sign in. `scripts/check-mac.mjs` checks that the package names the scheme.
+- Feature 14 shows previews on the three home cells. Photos shows the first photo, Video shows a still from a tenth of the way into the first video, and Music shows the song that plays with a progress line and, from Spotify, the picture of its album.
+- Feature 14 adds the field `preview` of a tile, the field `media` of a group and the field `overlay` of a board, and the tile actions `media-toggle`, `media-next`, `media-previous`, `media-seek`, `media-page` and `overlay-close`.
+- Feature 14 adds unit tests with a fake media source, end to end tests in `e2e/media.spec.ts` that answer the Spotify calls with canned replies, and end to end tests of the Mac app on the made-up files of `e2e/electron/media/`, which `scripts/make-sample-media.mjs` makes.
+- Feature 14 adds a Music, photos and video section to `README.md`, and `specs/issues.md`, which is one table of every pending and found issue of every feature.
 
 ### Changed
 
 - Feature 10 changes `make check`, which now runs the two test commands of the Mac app and builds the app once.
+- Feature 14 adds a sixth principle to `PRODUCT.md`, which says that nothing is shown that does not work.
 
 ## 0.1.0 (2026-11-25)
 

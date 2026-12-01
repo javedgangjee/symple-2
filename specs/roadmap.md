@@ -4,6 +4,8 @@ Each feature lists its goal, the requirements it covers and its status. The requ
 
 Two rules apply to every feature. Each screen for the primary user must work by single switch scanning, and each screen must pass WCAG 2.2 Level AA.
 
+`specs/issues.md` lists every pending and found issue of every feature in one table, with its status and its source.
+
 ## Core
 
 1. **App shell and themes.** The Angular project builds, runs its tests and shows an empty screen with the shared header, the footer and the colour themes. Covers: Stack, Accessibility and Inclusion. Status: done.
@@ -14,6 +16,7 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 8. **Settings.** The caregiver sets the scan time, the post click delay, the selection mode, the dwell time, the dwell style, whether the progress bar is shown, the theme, and the voice with its rate, pitch and volume. The layout of columns or rows is not set here. The user decided on 2026-11-23 that it is a setting of each board, which feature 9 adds. The settings panel shows the credit for the Mulberry symbols and for the Lucide icons. The Sign out button moves from the footer into the settings panel, and the new settings join the sync of feature 3. Covers: Speech output (caregiver picks the voice), Principle 5. Status: done.
 9. **Board editing.** The caregiver adds, removes, moves and edits boards and cells on the device, and sets the layout of each board to columns or rows, and the changes are saved and join the sync of feature 3. An empty board shows an Add button, which is a caregiver control that scanning skips. An empty group shows nothing out of edit mode and keeps its place in the grid. Covers: Users (secondary user), Operating Context (caregiver configures on the same device), Principle 5. Status: done.
 23. **Symbols and icons for a tile.** In the tile dialog the caregiver gives a tile a Mulberry symbol or a Lucide icon, and searches all the Mulberry symbols and all the Lucide icons by name. Covers: Capabilities (cell contents), Principle 5, the user's request of 2026-11-24. Status: done.
+24. **New built-in boards for a saved set.** An account whose set of boards was saved or synced before an update gets the boards and tiles that the update adds, and the changes it makes to built-in tiles, such as the previews and the new Exit of feature 14. A cell that the caregiver removed does not come back. Features 17, 18 and 19 add home cells and boards too, so until this feature is built an account with a saved set does not get them either. Covers: finding 1 of the review.md of feature 14, Principles 4 and 6, the data rule in tech-stack.md. Status: planned.
 
 ## Release
 
@@ -26,7 +29,7 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 
 ## Media
 
-14. **Music, photos and video.** The user picks and plays music, looks through photos, and picks and watches a video, all alone. The three activities are built in one feature. Covers: Capabilities (activities), Product Purpose. Status: in progress.
+14. **Music, photos and video.** The user picks and plays music, looks through photos, and picks and watches a video, all alone. The three activities are built in one feature. Covers: Capabilities (activities), Product Purpose. Status: done, merged on 2026-11-30 with its validation incomplete. Every automated check passes, and the manual checks H1 and H2, which try music, photos and video in the Mac app, pass. The manual checks H3, H4 and H5, which try Spotify in the web app, Spotify in the Mac app and Spotify with no device, are not run, so Spotify has not been tried with a real account. They wait until the user adds the four return addresses to the Spotify app in the Spotify dashboard. A saved set of boards from before the feature does not get it, which feature 24 fixes.
 
 ## Keyboard
 
@@ -34,7 +37,7 @@ Two rules apply to every feature. Each screen for the primary user must work by 
 
 ## Activities
 
-17. **Games.** The user plays a small set of games by scanning. Covers: the home mockup, added to scope on 2026-11-16. Status: planned.
+17. **Games.** The user plays a small set of games by scanning. The first set is untimed and holds Symple's own versions of chess against the computer, a five letter word guessing game and memory pairs. The user named it on 2026-11-30 as the next feature to plan. Until feature 24 is built, an account with a saved set of boards does not get the cell and the boards of the games. Covers: Capabilities (activities and the line on games), Product Purpose, Principle 4, the home mockup, added to scope on 2026-11-16. Status: planned.
 18. **Messaging.** The user reads messages from a contact and sends a reply written with the keyboard. Covers: the home and messaging mockups, added to scope on 2026-11-16. Status: planned.
 19. **Home control.** The user controls devices in the home from a board. Covers: Capabilities (activities), Product Purpose. Status: planned.
 
@@ -53,6 +56,9 @@ Each question must be answered in the plan of the feature it names.
 - Feature 11: whether the iPad app works in portrait. Features before it are built and tested in landscape only.
 - Feature 11: the end to end tests run in Chromium only until then. The plan must add WebKit.
 - Feature 17: when the timed games are added, and how slow they run.
+- Feature 17: whether the patent check of tech-stack.md applies. The computer picks the chess moves and the word to guess, and the plan must say whether that counts as generated content or suggestions.
+- Feature 24: how a change to a built-in tile reaches a saved set when the caregiver may have edited that tile, and how a cell that the caregiver removed is kept from coming back.
+- Feature 24: whether the caregiver gets a way to put back a removed cell that opens a board. The decisions of feature 9 say the app has none.
 - Feature 18: where the Twilio keys are kept and how incoming texts reach the app. The two candidates are Firebase functions with Firestore, and Twilio Conversations.
 - Feature 21: how an OBF grid of rows and columns maps to Symple's groups and cell sizes, and what happens to an OBF button that Symple cannot show.
 - Feature 21: whether the feature reads and writes single boards (`.obf`), board sets (`.obz`) or both, and what happens to symbols whose licence does not allow sharing.
@@ -191,6 +197,18 @@ Each question must be answered in the plan of the feature it names.
 - Feature 14: the Mac app reads plain files from `~/Music`, `~/Pictures` and `~/Movies`. The library of the Photos app and `.heic` photos are left for later.
 - Feature 14: Symple controls a Spotify app that is open on some device, as `spotify-shuffler` does, and plays no Spotify sound itself. Each user needs Spotify Premium. The settings panel tells the caregiver whether a Spotify device is found.
 
+## Decisions made on 2026-11-29 and 2026-11-30, on feature 14
+
+- Feature 14: findings 2, 3 and 4 of its review were fixed on 2026-11-29. They covered a song or a video that the Mac app cannot play, a playlist with no songs that Symple can play, and a video picked while the pause of Spotify fails.
+- Feature 14: Exit of the photo viewer and the video player opens the home screen. The user asked for this on 2026-11-30, in check H2 of its validation.md, and it replaces the Photos or Video board that Exit opened before.
+- Feature 14: the three home cells Music, Photos and Video show previews, as in the home mockup. The field `preview` of a tile in `cells.json` turns a preview on. The user asked for this on 2026-11-30, in the same check.
+- Feature 14: the still of the cell Video is the frame a tenth of the way into the first video, because many videos open on a black frame.
+- Feature 14: the feature was merged on 2026-11-30 with its validation incomplete, on purpose. The three Spotify checks H3, H4 and H5 of its validation.md wait until the user adds the four return addresses to the Spotify app in the Spotify dashboard.
+- Feature 14: finding 1 of its review is high and is not fixed. An account with a saved or synced set of boards from before the feature never gets the new boards, the new cells, the previews or the new Exit. The user's own account got them only after its boards document was deleted in Firestore twice. The fix is feature 24, a feature of its own, because it changes the board store and the sync that every board shares, and features 17, 18 and 19 need it too.
+- Feature 14: findings 5 to 10 of its review, which are all low, are left for the user to decide.
+- `specs/issues.md` was added on 2026-11-30. It is one table of every pending and found issue of every feature. Rows 14-1 to 14-28 hold the issues of feature 14.
+- Feature 17, games, is the next feature to plan. The user named it on 2026-11-30.
+
 ## Skipped checks
 
 Each line is a check that was skipped during validation, with the requirement that has no passing check until it is run. A check is removed from this list when it is run and passes.
@@ -212,10 +230,16 @@ Each line is a check that was skipped during validation, with the requirement th
 - Feature 10, on 2026-11-28: nobody wrote down what Chrome did in checks H3 and H4 of its validation.md. Two questions about the web app stay open: whether Chrome stays silent in `dwell` mode until the first key press or click after a load, and whether Chrome cuts a Google voice off on a message of about 60 seconds. Nobody wrote down either whether the Mac app lists any Google voice.
 - Feature 10, on 2026-11-28: items 6, 8 and 14 of its requirements have no check. They say that the feature adds no cloud service, that the patent check does not apply, and that the Mac app does not go to the Mac App Store.
 - Feature 10, on 2026-11-28: findings 4, 5 and 6 of its review are kept and not fixed. Finding 4 says the package check reads the first `Symple.app` it finds in `release/`. Finding 5 says case MA7, which checks that Tab and Enter reach the page, stores the `step` mode in the data folder that the cases share. Finding 6 says case MA11, which checks that a second copy ends, waits with no time limit.
+- Feature 14, not run on 2026-11-30: checks H3, H4 and H5 of its validation.md, which try Spotify in the web app, Spotify in the Mac app and Spotify with no device. Spotify refused the sign in, because the four return addresses are not on the list of the Spotify app in the Spotify dashboard. Item 30 of its requirements, the Spotify app and its return addresses, has no passing check until then, and items 28 and 31 to 35, on the Spotify sign in, the playlist, the device, Premium, the controls and the sign in of the Mac app, have been tried only with canned replies and unit tests.
+- Feature 14, on 2026-11-30: items 2, 9, 10, 11, 37, 38, 40 and 41 of its requirements have no check. They state a rule or a limit of scope, such as no Apple Music, no iPad app, the cloud rule and the file layout.
+- Feature 14, on 2026-11-30: check H1 of its validation.md, which plays music from `~/Music` in the Mac app, passed on 2026-11-29 on the build before Exit and the previews were changed, and was not run again.
+- Feature 14, on 2026-11-30: findings 1 and 5 to 10 of its review are kept and not fixed. Finding 1, which is high, is the saved set of boards that never gets the feature, and feature 24 fixes it. The six low findings are listed as rows 14-5 to 14-10 of `specs/issues.md`.
 
 ## Not on the roadmap
 
 - A second voice source is not on the roadmap, because none has been chosen.
 - Head tracker and eye gaze, which was feature 12, was removed from the roadmap on 2026-11-21. The dwell press was built in feature 4.
 - Languages other than English are not on the roadmap.
+- The library of the Photos app, `.heic` photos, album art from the Mac and the tags inside a song are not on the roadmap. They wait for a native helper of the Mac app, which needs Xcode.
+- The tile dialog of edit mode still offers a colour and an icon for the three home cells of feature 14, which a preview covers. No feature changes this yet.
 - Generative features other than the keyboard suggestions in feature 7 and the language model screen in feature 22 are not on the roadmap. Adding one needs the patent check first.
