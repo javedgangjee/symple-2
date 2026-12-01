@@ -35,8 +35,9 @@ import {
 
 // The cases of check A4 of specs/features/10-mac-app/validation.md, which is the end to end
 // tests of the Mac app, and the cases MA18 to MA32 of check A5 of
-// specs/features/14-music-photos-video/validation.md, which is the media in the Mac app, and the
-// cases F2i and F2j of check A7 of the same file. Each test starts its own copy of the Mac app.
+// specs/features/14-music-photos-video/validation.md, which is the media in the Mac app, the
+// cases F2i and F2j of check A7 of the same file, and the cases MA33 to MA35 of check A10, which
+// is the previews on the home cells. Each test starts its own copy of the Mac app.
 
 const HOME_CELLS = ['My boards', 'Needs', 'Quick phrases', 'Keyboards'];
 const REPO_ADDRESS = 'https://github.com/javedgangjee/symple-2';
@@ -331,9 +332,13 @@ interface SongState {
 async function startWithMedia(
   start: Start,
   signedInFolder: string,
-  { stored = {}, speech = false }: { stored?: StoredSettings; speech?: boolean } = {},
+  {
+    stored = {},
+    speech = false,
+    media = SAMPLE_MEDIA,
+  }: { stored?: StoredSettings; speech?: boolean; media?: MediaFolders } = {},
 ): Promise<MacApp> {
-  const macApp = await start(signedInFolder, 'canned', SAMPLE_MEDIA);
+  const macApp = await start(signedInFolder, 'canned', media);
   const { page } = macApp;
   await expect(title(page)).toHaveText('Home');
   if (speech) {
@@ -731,6 +736,117 @@ test('MA28: with an empty Music folder home shows no cell Music and the settings
   }
 });
 
+// MA33 to MA35 cover the previews on the three home cells: the first photo fills the cell
+// Photos, a still of the first video fills the cell Video, and the cell Music shows the song.
+
+/** The picture of the cell Photos and the video of the cell Video on the home screen. */
+const photoPreview = (page: Page) => cell(page, 'Photos').locator('img');
+const videoPreview = (page: Page) => cell(page, 'Video').locator('video');
+
+/** Waits until the photo of the cell Photos is drawn and the video of the cell Video holds a frame. */
+async function expectPreviewsDrawn(page: Page): Promise<void> {
+  await expect
+    .poll(() => photoPreview(page).evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  // HAVE_CURRENT_DATA, which is 2, means that the frame at the current time can be drawn.
+  await expect
+    .poll(() => videoPreview(page).evaluate((element: HTMLVideoElement) => element.readyState))
+    .toBeGreaterThanOrEqual(2);
+}
+
+test('MA33: the cell Photos shows Photo 1 and the cell Video holds a still of Video 1 that is muted and paused', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await expect(photoPreview(page)).toHaveAttribute('src', /\/Photo%201\.png$/);
+  await expect(videoPreview(page)).toHaveAttribute('src', /\/Video%201\.mp4$/);
+  await expectPreviewsDrawn(page);
+  // A moment later the video is still paused at its start, so it does not play.
+  await page.waitForTimeout(500);
+  expect(
+    await videoPreview(page).evaluate((element: HTMLVideoElement) => ({
+      muted: element.muted,
+      paused: element.paused,
+      time: element.currentTime,
+    })),
+  ).toEqual({ muted: true, paused: true, time: 0 });
+});
+
+test('MA34: home shows Song 2 in the cell Music with a progress line that grows, and the pick opens the Music board', async ({
+  start,
+  signedInFolder,
+}) => {
+  const { page } = await startWithMedia(start, signedInFolder);
+  await pressTo(page, 'Music', 'Music');
+  await cell(page, 'Song 2').click();
+  await expectSongMovesOn(page);
+  await pressTo(page, 'Back', 'Home');
+
+  const music = cell(page, 'Music, playing Song 2');
+  await expect(music.locator('.song')).toHaveText('Song 2');
+  const progress = () =>
+    music.locator('.bar > span').evaluate((part: HTMLElement) => parseFloat(part.style.width));
+  await expect.poll(progress).toBeGreaterThan(0);
+  const before = await progress();
+  await page.waitForTimeout(2000);
+  expect(await progress()).toBeGreaterThan(before);
+
+  // In step mode Tab moves to the third column, Enter goes into it, and Enter picks Music.
+  await press(page, 'Tab', 'Tab', 'Tab');
+  await expect.poll(() => focusedName(page)).toBe('Column 3 of 3');
+  await press(page, 'Enter');
+  await expect.poll(() => focusedName(page)).toBe('Music, playing Song 2');
+  await press(page, 'Enter');
+  await expect(title(page)).toHaveText('Music');
+});
+
+test('MA35: the cells Photos and Video over a white and a black first photo pass axe and keep their labels readable in every theme', async ({
+  start,
+  signedInFolder,
+}) => {
+  test.setTimeout(180_000);
+  // Photo 1 of the made-up folders is white. A folder of its own holds a copy of the black
+  // Photo 2 alone, so the first photo is black.
+  const root = await mkdtemp(join(tmpdir(), 'symple-black-photo-'));
+  await copyFile(join(SAMPLE_MEDIA.pictures, 'Photo 2.png'), join(root, 'Black.png'));
+  try {
+    for (const [colour, pictures] of [
+      ['white', SAMPLE_MEDIA.pictures],
+      ['black', root],
+    ] as const) {
+      const { app, page } = await startWithMedia(start, signedInFolder, {
+        media: { ...SAMPLE_MEDIA, pictures },
+      });
+      for (const theme of THEMES) {
+        await page.evaluate(writeStored, forStorage({ theme }));
+        await page.reload();
+        await expect(title(page)).toHaveText('Home');
+        await expectPreviewsDrawn(page);
+        const where = `a ${colour} first photo in the theme ${theme}`;
+        expect(await axeViolations(page), where).toEqual([]);
+        const labels = (
+          await drawnContrast(
+            page,
+            'main app-cell:has(> button[aria-label="Photos"]), main app-cell:has(> button[aria-label="Video"])',
+          )
+        ).filter((reading) => reading.what.startsWith('text'));
+        expect(labels.map((reading) => reading.what).sort(), where).toEqual([
+          'text "Photos"',
+          'text "Video"',
+        ]);
+        for (const reading of labels) {
+          expect(reading.ratio, `${reading.what} over ${where}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      await page.evaluate(writeStored, forStorage({ theme: 'blue' }));
+      await app.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 // F2i and F2j cover finding 2 of specs/features/14-music-photos-video/review.md, which is a song
 // or a video that the Mac app cannot decode. Each gets a Music folder and a Movies folder of its
 // own, made in the temporary folder of the Mac, so the made-up folders keep exactly their eight
@@ -787,7 +903,8 @@ test('F2i: a pick on a song that cannot be decoded plays the next song, stays on
     await expect(cell(page, 'Song 1')).toHaveAttribute('aria-current', 'true');
 
     await pressTo(page, 'Back', 'Home');
-    await pressTo(page, 'Music', 'Music');
+    // The cell Music names the song that plays.
+    await pressTo(page, 'Music, playing Song 1', 'Music');
     await expect.poll(async () => (await cellsByGroup(page))[1]).toEqual(['Song 1']);
   } finally {
     await remove();

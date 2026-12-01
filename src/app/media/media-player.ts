@@ -1,6 +1,13 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { MEDIA_KINDS, MEDIA_SOURCES, MediaItem, MediaKind, MediaSource } from './media-source';
+import {
+  MEDIA_KINDS,
+  MEDIA_SOURCES,
+  MediaItem,
+  MediaKind,
+  MediaSource,
+  SongPlace,
+} from './media-source';
 
 /** A media group shows this many items at a time. A person who scans cannot scroll. */
 export const PAGE_SIZE = 6;
@@ -54,18 +61,34 @@ export class MediaPlayer {
     video: new Set(),
   };
 
-  /** The song that plays with its place in the music list, or null when none of the list plays. */
+  /** The song that plays with its item of the music list, or null when none of the list plays. */
   private readonly song = computed(() => {
     const now = this.sources.source('music')?.playing() ?? null;
     const item = now && this.lists().music.find((song) => song.id === now.id);
-    return item && now ? { item, paused: now.paused } : null;
+    return item && now ? { item, now } : null;
   });
 
   /** The song that plays or is paused, or null when there is none. */
   readonly playing = computed(() => this.song()?.item ?? null);
 
   /** Whether the song is paused. */
-  readonly paused = computed(() => this.song()?.paused ?? false);
+  readonly paused = computed(() => this.song()?.now.paused ?? false);
+
+  /** How far the song is, or null when there is no song or the source does not know. */
+  readonly place = computed<SongPlace | null>(() => this.song()?.now.place ?? null, {
+    equal: (a, b) => a?.position === b?.position && a?.duration === b?.duration,
+  });
+
+  /** The address of a picture of the album of the song, or null when the source has none. */
+  readonly picture = computed(() => this.song()?.now.picture ?? null);
+
+  /**
+   * The item that the cell of a kind on the home screen shows as its preview: the first photo
+   * or the first video of the list, or null when the list is empty.
+   */
+  preview(kind: 'photos' | 'video'): MediaItem | null {
+    return this.lists()[kind].at(0) ?? null;
+  }
 
   /** Whether a kind can be used now. */
   ready(kind: MediaKind): boolean {
@@ -150,7 +173,7 @@ export class MediaPlayer {
     const song = this.song();
     const songs = this.lists().music;
     if (song) {
-      await this.call('music', (source) => (song.paused ? source.resume() : source.pause()));
+      await this.call('music', (source) => (song.now.paused ? source.resume() : source.pause()));
     } else if (songs.length > 0) {
       await this.call('music', (source) => source.play(songs, 0));
     }
@@ -166,7 +189,10 @@ export class MediaPlayer {
     await this.call('music', (source) => source.previous());
   }
 
-  /** Keeps the song that plays up to date while the Music board is on show. It returns the call that ends it. */
+  /**
+   * Keeps the song that plays up to date while the Music board or the cell Music of the home
+   * screen is on show. It returns the call that ends it.
+   */
   watch(): () => void {
     return this.sources.source('music')?.watch() ?? (() => undefined);
   }

@@ -19,6 +19,10 @@ export const IN_MAC_APP = new InjectionToken<boolean>('IN_MAC_APP', {
 export interface SongElement extends EventTarget {
   src: string;
   readonly paused: boolean;
+  /** How far the song is, in seconds. */
+  readonly currentTime: number;
+  /** The length of the song in seconds. It is not a finite number until the file is read. */
+  readonly duration: number;
   play(): Promise<void>;
   pause(): void;
 }
@@ -86,7 +90,8 @@ type Outcome = 'plays' | 'fault' | 'overtaken';
  *
  * The source plays a song through one audio element, and the next song of the list follows when
  * it ends. It pauses the song while Symple speaks a phrase and goes on with it after, unless the
- * user paused it.
+ * user paused it. It reads how far the song is from the element. The songs of the Mac have no
+ * picture of their album, because the source reads no tags inside the files.
  *
  * A song whose file cannot be played, because it has gone or because the Mac app cannot decode
  * it, is a fault of that one file and not of the source. The source skips it and plays the next
@@ -125,6 +130,10 @@ export class FolderMediaSource implements MediaSource {
   constructor() {
     this.audio.addEventListener('ended', () => void this.afterEnd());
     this.audio.addEventListener('error', () => this.afterError());
+    // The element says how far the song is a few times a second while it plays.
+    for (const event of ['timeupdate', 'durationchange', 'seeked']) {
+      this.audio.addEventListener(event, () => this.notePlace());
+    }
   }
 
   /**
@@ -323,5 +332,14 @@ export class FolderMediaSource implements MediaSource {
 
   private markPaused(paused: boolean): void {
     this.current.update((now) => now && { ...now, paused });
+  }
+
+  /** Notes how far the song that plays is, once the element knows the length of the song. */
+  private notePlace(): void {
+    const { currentTime: position, duration } = this.audio;
+    if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) {
+      return;
+    }
+    this.current.update((now) => now && { ...now, place: { position, duration } });
   }
 }

@@ -331,6 +331,20 @@ describe('Board data with the real files', () => {
     }
   });
 
+  it('PV1: the three media tiles of the home board carry the field preview', () => {
+    expect(tile('home-music').preview).toBe('music');
+    expect(tile('home-photos').preview).toBe('photos');
+    expect(tile('home-video').preview).toBe('video');
+    // The field stays when the set is written and read once more, as it is when it syncs.
+    const again = toBoardSet(loaded.boards);
+    const previews = again.tiles.filter((one) => one.preview !== undefined);
+    expect(previews.map((one) => [one.id, one.preview])).toEqual([
+      ['home-music', 'music'],
+      ['home-photos', 'photos'],
+      ['home-video', 'video'],
+    ]);
+  });
+
   it('D12: the two shipped files have no faults', () => {
     expect(loaded.faults).toEqual([]);
   });
@@ -568,6 +582,15 @@ describe('Board data rules', () => {
     const loaded = loadBoards(validTiles(), boards);
     expect(loaded.boards.map((board) => board.id)).toEqual(['home']);
     expect(loaded.faults[0]).toContain('"overlay"');
+  });
+
+  it('PV2: a tile with the preview "games" is refused', () => {
+    const games = withTile('needs', { preview: 'games' });
+    expectSkipped(games, 'needs', '"games"');
+
+    const sound = withTile('needs', { preview: 'photos' });
+    expect(sound.faults).toEqual([]);
+    expect(homeTile(sound, 'needs')?.preview).toBe('photos');
   });
 
   it('a tile of the data files cannot carry the action of an item cell', () => {

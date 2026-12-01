@@ -100,9 +100,12 @@ export class FakeMediaSource implements MediaSource, MediaSources {
     this.quietOn = on;
   }
 
-  /** Says that a song now plays, as Spotify does when the song was changed on another device. */
-  nowPlays(id: string): void {
-    this.current.set({ id, paused: false });
+  /**
+   * Says that a song now plays, as Spotify does when the song was changed on another device. A
+   * test can also say how far the song is and give a picture of its album, as Spotify does.
+   */
+  nowPlays(id: string, more: Pick<NowPlaying, 'place' | 'picture'> = {}): void {
+    this.current.update((now) => ({ id, paused: now?.id === id && now.paused, ...more }));
   }
 
   private start(index: number): void {

@@ -2001,7 +2001,8 @@
     "action": {
       "type": "open",
       "board": "music"
-    }
+    },
+    "preview": "music"
   },
   {
     "id": "home-photos",
@@ -2013,7 +2014,8 @@
     "action": {
       "type": "open",
       "board": "photos"
-    }
+    },
+    "preview": "photos"
   },
   {
     "id": "home-video",
@@ -2025,7 +2027,8 @@
     "action": {
       "type": "open",
       "board": "video"
-    }
+    },
+    "preview": "video"
   },
   {
     "id": "media-toggle",

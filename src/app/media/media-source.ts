@@ -19,10 +19,25 @@ export interface MediaItem {
   readonly url?: string;
 }
 
-/** The song that a source plays, and whether it is paused. */
+/** How far a song is, in seconds. */
+export interface SongPlace {
+  /** The time from the start of the song. */
+  readonly position: number;
+  /** The length of the whole song. */
+  readonly duration: number;
+}
+
+/**
+ * The song that a source plays, and whether it is paused. The cell Music of the home screen
+ * also shows how far the song is and a picture of its album, when the source knows them.
+ */
 export interface NowPlaying {
   readonly id: string;
   readonly paused: boolean;
+  /** How far the song is, when the source knows it. */
+  readonly place?: SongPlace;
+  /** The address of a picture of the album of the song, when the source has one. */
+  readonly picture?: string;
 }
 
 /**
@@ -66,8 +81,9 @@ export interface MediaSource {
   previous(): Promise<void>;
 
   /**
-   * Keeps `playing` up to date while the Music board is on show, for a source that must ask a
-   * service which song plays. It returns the call that ends the watch.
+   * Keeps `playing` up to date while the Music board is on show, and while the home screen shows
+   * the cell Music, for a source that must ask a service which song plays. It returns the call
+   * that ends the watch.
    */
   watch(): () => void;
 

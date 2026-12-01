@@ -151,6 +151,12 @@ export interface Tile {
   /** The name for screen readers, when the label is a sign. */
   readonly name?: string;
   readonly action?: TileAction;
+  /**
+   * The kind of media that the cell shows a preview of: the first photo, a still of the first
+   * video, or the song that plays. The three cells of the home screen that open the media
+   * boards carry it. A preview that cannot be drawn leaves the icon and the label.
+   */
+  readonly preview?: MediaKind;
 }
 
 export interface Cell {
@@ -265,6 +271,7 @@ const TILE_FIELDS = [
   'symbol',
   'name',
   'action',
+  'preview',
 ];
 
 /** Reads the action of a tile. It gives the action, or a line that says what is wrong with it. */
@@ -320,7 +327,7 @@ function readTile(value: Json, id: string): Tile | string {
   if (extra) {
     return `it has the unknown field "${extra}"`;
   }
-  const { label, colour, style, hue, icon, caption, symbol, name, action } = value;
+  const { label, colour, style, hue, icon, caption, symbol, name, action, preview } = value;
   if (!isText(label)) {
     return 'it has no label';
   }
@@ -351,6 +358,9 @@ function readTile(value: Json, id: string): Tile | string {
   if (name !== undefined && !isText(name)) {
     return 'its name is empty';
   }
+  if (preview !== undefined && !isOneOf(MEDIA_KINDS, preview)) {
+    return `its preview ${show(preview)} is not music, photos or video`;
+  }
   let readActionResult: TileAction | undefined;
   if (action !== undefined) {
     const result = readAction(action);
@@ -370,6 +380,7 @@ function readTile(value: Json, id: string): Tile | string {
     ...(symbol !== undefined && { symbol }),
     ...(name !== undefined && { name }),
     ...(readActionResult && { action: readActionResult }),
+    ...(preview !== undefined && { preview }),
   };
 }
 

@@ -280,12 +280,14 @@ function editedOpenTile(tile: Tile, fields: OpenFields, label: string): Tile {
     ...openLook(fields),
     ...(tile.action && { action: tile.action }),
     ...marks(tile, fields.colour, label),
+    // The preview of a home cell is not a field of the dialog, so an edit keeps it.
+    ...(tile.preview !== undefined && { preview: tile.preview }),
   };
 }
 
 /** A tile with a new label, and without the name for screen readers that the old label had. */
 function relabelled(tile: Tile, label: string): Tile {
-  const { id, colour, style, hue, icon, caption, symbol, action } = tile;
+  const { id, colour, style, hue, icon, caption, symbol, action, preview } = tile;
   return {
     id,
     label,
@@ -296,6 +298,7 @@ function relabelled(tile: Tile, label: string): Tile {
     ...(caption && { caption }),
     ...(symbol !== undefined && { symbol }),
     ...(action && { action }),
+    ...(preview !== undefined && { preview }),
   };
 }
 

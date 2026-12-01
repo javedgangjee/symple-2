@@ -71,6 +71,8 @@ With no signing values, the app is signed ad hoc. It opens on the Mac that built
 
 The home screen has a third column with the cells Music, Photos and Video. A cell is shown only while it works, so a kind with nothing to play or show has no cell. The settings panel says what is missing, in its Music category.
 
+The three cells show previews. The cell Photos is filled with the first photo, and the cell Video with a still of the first video, which never plays. Each keeps its label on a small dark plate. While a song plays or is paused, the cell Music shows a pause or a play sign, the song, and a progress line, with the picture of the album behind it when Spotify gives one. With no song chosen it shows its icon and its label. A pick on any of the three opens its board.
+
 **In the Mac app**, photos and videos come from the folders `~/Pictures` and `~/Movies`, and music comes from `~/Music` or from Spotify. The folders inside the three are read too, six folders deep at the most.
 
 - Music is `.mp3`, `.m4a`, `.aac`, `.wav` and `.flac`. Photos are `.jpg`, `.jpeg`, `.png`, `.gif` and `.webp`. Videos are `.mp4`, `.m4v`, `.mov` and `.webm`.

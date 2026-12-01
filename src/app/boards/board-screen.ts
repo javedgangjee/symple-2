@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { Cell as CellButton, ItemLook } from '../cells/cell';
+import { Cell as CellButton, ItemLook, PreviewLook } from '../cells/cell';
 import { BoardDialog } from '../edit/board-dialog';
 import {
   CellFields,
@@ -146,6 +146,14 @@ function itemTile(kind: MediaKind, item: MediaItem): Tile {
   };
 }
 
+/** Whether two previews of a photo or a video show the same picture. */
+function samePicture(a: PreviewLook | null, b: PreviewLook | null): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
+  return a.kind !== 'music' && b.kind !== 'music' && a.kind === b.kind && a.url === b.url;
+}
+
 /** The share of a cell with no size in a group of these cells. A new cell takes it too. */
 function shareWithNoSize(cells: readonly Cell[]): number {
   return cells.some((cell) => cell.size !== undefined) ? NAMED_SIZES.medium : 1;
@@ -274,6 +282,55 @@ export class BoardScreen {
 
   /** Whether the board on show is an overlay board. */
   protected readonly isOverlay = computed(() => this.board()?.overlay === true);
+
+  /** The preview of the cell Photos: the first photo, or null with none. */
+  private readonly photoPreview = computed(() => this.picturePreview('photos'), {
+    equal: samePicture,
+  });
+
+  /** The preview of the cell Video: a still of the first video, or null with none. */
+  private readonly videoPreview = computed(() => this.picturePreview('video'), {
+    equal: samePicture,
+  });
+
+  /**
+   * The preview of the cell Music: the song that plays or is paused, how far it is when the
+   * source knows, and the picture of its album when the source has one. With no song chosen it
+   * is null, and the cell shows its icon and its label.
+   */
+  private readonly musicPreview = computed<PreviewLook | null>(() => {
+    const song = this.player.playing();
+    if (!song) {
+      return null;
+    }
+    const place = this.player.place();
+    const picture = this.player.picture();
+    const progress =
+      place && place.duration > 0
+        ? Math.max(0, Math.min(place.position / place.duration, 1))
+        : undefined;
+    return {
+      kind: 'music',
+      song: song.label,
+      paused: this.player.paused(),
+      ...(song.detail !== undefined && { detail: song.detail }),
+      ...(progress !== undefined && { progress }),
+      ...(picture !== null && { picture }),
+    };
+  });
+
+  /**
+   * Whether the song that plays is kept up to date: while the Music board is on show, and while
+   * the board on show draws the cell Music with its preview, as the home screen does.
+   */
+  private readonly watchesMusic = computed(
+    () =>
+      this.mediaKind() === 'music' ||
+      (this.drawn()?.groups.some((group) =>
+        group.cells.some((cell) => cell.tile.preview === 'music'),
+      ) === true &&
+        this.player.ready('music')),
+  );
 
   /** The id of the board that the scan was last given. */
   private scanShownFor = '';
@@ -546,6 +603,26 @@ export class BoardScreen {
         playing: this.player.playing()?.id === item.id,
       },
     };
+  }
+
+  /** The preview that a cell draws, or null for a cell that has none. */
+  protected previewOf(tile: Tile): PreviewLook | null {
+    switch (tile.preview) {
+      case 'photos':
+        return this.photoPreview();
+      case 'video':
+        return this.videoPreview();
+      case 'music':
+        return this.musicPreview();
+      default:
+        return null;
+    }
+  }
+
+  /** The preview of a photo or a video: the first item of its list, when it has an address. */
+  private picturePreview(kind: 'photos' | 'video'): PreviewLook | null {
+    const url = this.player.preview(kind)?.url;
+    return url === undefined ? null : { kind, url };
   }
 
   /** The name of a group for screen readers, such as "Column 1 of 2" or "Row 1 of 2". */
@@ -836,9 +913,10 @@ export class BoardScreen {
       }
     });
 
-    // While the Music board is on show, the song that plays is kept up to date.
+    // While the Music board or the cell Music of the home screen is on show, the song that
+    // plays is kept up to date. A source that asks a service does so at its own pace.
     effect((onCleanup) => {
-      if (this.mediaKind() === 'music') {
+      if (this.watchesMusic()) {
         onCleanup(untracked(() => this.player.watch()));
       }
     });

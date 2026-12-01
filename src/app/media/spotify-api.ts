@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { NowPlaying } from './media-source';
+import { NowPlaying, SongPlace } from './media-source';
 import { SpotifyAuth } from './spotify-auth';
 import { SPOTIFY_API_ADDRESS } from './spotify-config';
 
@@ -142,6 +142,44 @@ function readDevice(value: unknown): SpotifyDevice | null {
   return { id, name, active: fieldOf(value, 'is_active') === true };
 }
 
+/**
+ * How far a song is, from the time and the length that Spotify gives in milliseconds, or null
+ * when either is missing or makes no sense.
+ */
+function readPlace(progress: unknown, length: unknown): SongPlace | null {
+  if (
+    typeof progress !== 'number' ||
+    typeof length !== 'number' ||
+    !Number.isFinite(progress) ||
+    !Number.isFinite(length) ||
+    progress < 0 ||
+    length <= 0
+  ) {
+    return null;
+  }
+  return { position: progress / 1000, duration: length / 1000 };
+}
+
+/** The width in pixels of the smallest picture of an album that is still sharp on a cell. */
+const PICTURE_WIDTH = 300;
+
+/**
+ * Picks the picture of an album that the cell Music shows: the smallest one that is at least
+ * `PICTURE_WIDTH` wide, or else the widest one. Spotify gives three sizes, of 640, 300 and 64
+ * pixels. Only an address of the `https` scheme is taken. It gives null when there is none.
+ */
+function pickPicture(images: readonly unknown[]): string | null {
+  const pictures = images
+    .map((image) => ({ url: textOf(image, 'url'), width: fieldOf(image, 'width') }))
+    .filter(
+      (image): image is { url: string; width: unknown } =>
+        image.url !== null && image.url.startsWith('https://'),
+    )
+    .map(({ url, width }) => ({ url, width: typeof width === 'number' ? width : 0 }))
+    .sort((a, b) => a.width - b.width);
+  return (pictures.find((image) => image.width >= PICTURE_WIDTH) ?? pictures.at(-1))?.url ?? null;
+}
+
 /** Whether a value read from JSON is something, so a list can drop the nulls. */
 function isSome<T>(value: T | null): value is T {
   return value !== null;
@@ -224,7 +262,11 @@ export class SpotifyApi {
     return listOf(answer, 'devices').map(readDevice).filter(isSome);
   }
 
-  /** The song that plays or is paused on Spotify, or null when nothing plays or it is no song. */
+  /**
+   * The song that plays or is paused on Spotify, or null when nothing plays or it is no song.
+   * The same answer says how far the song is and gives the pictures of its album, so the cell
+   * Music of the home screen needs no other call.
+   */
   async nowPlaying(): Promise<NowPlaying | null> {
     const answer = await this.read(`${SPOTIFY_API_ADDRESS}/me/player/currently-playing`);
     const song = fieldOf(answer, 'item');
@@ -232,7 +274,14 @@ export class SpotifyApi {
     if (id === null || fieldOf(song, 'type') !== 'track') {
       return null;
     }
-    return { id, paused: fieldOf(answer, 'is_playing') !== true };
+    const place = readPlace(fieldOf(answer, 'progress_ms'), fieldOf(song, 'duration_ms'));
+    const picture = pickPicture(listOf(fieldOf(song, 'album'), 'images'));
+    return {
+      id,
+      paused: fieldOf(answer, 'is_playing') !== true,
+      ...(place && { place }),
+      ...(picture !== null && { picture }),
+    };
   }
 
   /**

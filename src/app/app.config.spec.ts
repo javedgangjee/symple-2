@@ -13,6 +13,8 @@ function silentSong(): SongElement {
   return Object.assign(new EventTarget(), {
     src: '',
     paused: true,
+    currentTime: 0,
+    duration: Number.NaN,
     play: () => Promise.resolve(),
     pause: () => undefined,
   });

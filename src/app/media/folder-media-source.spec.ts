@@ -9,6 +9,8 @@ import { MediaItem } from './media-source';
 class FakeSong extends EventTarget implements SongElement {
   src = '';
   paused = true;
+  currentTime = 0;
+  duration = Number.NaN;
   /** The address of each play that started, in order. */
   readonly plays: string[] = [];
   /** The addresses whose play fails with no event, as a file that has gone can. */

@@ -245,7 +245,9 @@ export class SpotifyMediaSource implements MediaSource {
 
   /**
    * Asks Spotify which song plays at once and then every `WATCH_MS`, so a song that Spotify moved
-   * on to by itself is marked. It returns the call that stops the timer.
+   * on to by itself is marked. The answer also says how far the song is and gives a picture of
+   * its album, which the cell Music of the home screen shows. It returns the call that stops the
+   * timer.
    */
   watch(): () => void {
     void this.askWhatPlays();

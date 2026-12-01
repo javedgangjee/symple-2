@@ -1,4 +1,6 @@
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { forStorage, writeStored, type StoredSettings } from './boards';
 import { test as firebaseTest } from './firebase';
 import { standInForSpeech } from './speech';
@@ -9,7 +11,7 @@ import { standInForSpeech } from './speech';
  * fails a test that made such a call. The canned Spotify holds one account named Test User, the
  * playlists Favourites with Song 1 to Song 8 and Empty with no songs, and one device named
  * This Mac. A test can change it: a free account, no device, songs that cannot be read, the
- * song that plays.
+ * song that plays, how far it is, and whether it has a picture of its album.
  *
  * It answers the sign in page, the token call and the calls of the Spotify service. The sign in
  * page sends the browser back to the return address with a code and the `state` value it was
@@ -68,9 +70,22 @@ function songId(n: number): string {
   return `s-${n}`;
 }
 
-/** Song n as Spotify gives it in a playlist and as the song that plays. */
-function track(n: number): object {
+/** The address of the picture of the album, on the host of the pictures of Spotify. */
+export const ALBUM_PICTURE = 'https://i.scdn.co/image/album-1';
+
+/** The picture of the album: a photo of the made-up folders, which is a plain PNG file. */
+const ALBUM_PICTURE_FILE = resolve('e2e', 'electron', 'media', 'Pictures', 'Photo 3.png');
+
+/**
+ * Song n as Spotify gives it in a playlist and as the song that plays. With `picture` its album
+ * has the picture `ALBUM_PICTURE` in the three sizes that Spotify gives, and with none it has no
+ * picture.
+ */
+function track(n: number, picture = false): object {
   const id = songId(n);
+  const images = picture
+    ? [640, 300, 64].map((size) => ({ url: ALBUM_PICTURE, width: size, height: size }))
+    : [];
   return {
     type: 'track',
     id,
@@ -80,7 +95,7 @@ function track(n: number): object {
     is_playable: true,
     duration_ms: 30_000,
     artists: [{ name: SONG_ARTIST }],
-    album: { name: 'Album', images: [] },
+    album: { name: 'Album', images },
   };
 }
 
@@ -117,6 +132,10 @@ export interface CannedNowPlaying {
   /** The number of the song, such as 5 for Song 5. */
   song: number;
   playing: boolean;
+  /** How far the song is, in milliseconds. Each song is 30 seconds long. It is 0 when not given. */
+  progressMs?: number;
+  /** Whether the album of the song has a picture. */
+  picture?: boolean;
 }
 
 /** Reads a field of a value from JSON. A value that is no object has no fields. */
@@ -168,6 +187,14 @@ export class CannedSpotify {
       return;
     }
     const address = `${url.origin}${url.pathname}`;
+    if (address === ALBUM_PICTURE && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: readFileSync(ALBUM_PICTURE_FILE),
+      });
+      return;
+    }
     if (address === SIGN_IN_PAGE && request.method() === 'GET') {
       await this.signInPage(route, url);
       return;
@@ -282,7 +309,11 @@ export class CannedSpotify {
       if (now === null) {
         await route.fulfill({ status: 204, headers: CORS_HEADERS });
       } else {
-        await this.json(route, 200, { is_playing: now.playing, item: track(now.song) });
+        await this.json(route, 200, {
+          is_playing: now.playing,
+          progress_ms: now.progressMs ?? 0,
+          item: track(now.song, now.picture === true),
+        });
       }
     } else if (path.startsWith('/me/player/')) {
       return this.player(route, method, url, path.slice('/me/player/'.length), postData);

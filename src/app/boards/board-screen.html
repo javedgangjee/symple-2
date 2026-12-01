@@ -90,6 +90,7 @@
               <app-cell
                 [tile]="slot.cell.tile"
                 [item]="slot.item"
+                [preview]="previewOf(slot.cell.tile)"
                 [attr.inert]="mark(editing)"
                 [attr.data-scan]="mark(highlighted)"
                 [attr.data-scan-bar]="mark(showsBar() && scanned.phase === 'cells' && highlighted)"

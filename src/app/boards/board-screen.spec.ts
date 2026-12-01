@@ -1104,6 +1104,124 @@ describe('BoardScreen with the media boards', () => {
     expect(player.items('photos').map((item) => item.label)).not.toContain('Photo 1');
   });
 
+  /** The cell whose name starts with a text, such as "Music" for "Music, playing Song 2". */
+  function cellNamed(start: string): HTMLElement {
+    const found = Array.from(element.querySelectorAll<HTMLElement>('app-cell')).find((one) =>
+      one.querySelector('button')?.getAttribute('aria-label')?.startsWith(start),
+    );
+    if (!found) {
+      throw new Error(`There is no cell named "${start}".`);
+    }
+    return found;
+  }
+
+  /** The name of a cell for screen readers. */
+  const nameOf = (one: Element) => one.querySelector('button')?.getAttribute('aria-label');
+
+  /** The label that a cell shows. */
+  const labelOf = (one: Element) => one.querySelector('.label')?.textContent?.trim();
+
+  /** Checks that a cell is one button with nothing inside it that takes the focus. */
+  function expectOneButton(one: Element): void {
+    expect(one.querySelectorAll('button').length).toBe(1);
+    expect(
+      one.querySelectorAll('button [tabindex], button a, button input, button [controls]'),
+    ).toHaveLength(0);
+  }
+
+  it('PV3: in the Mac app the cell Photos shows Photo 1 and the cell Video a still of Video 1', async () => {
+    await drawBoard('home');
+    const photos = cellNamed('Photos');
+    expect(photos.querySelector('img')?.getAttribute('src')).toBe('media/photo-1');
+    expect(labelOf(photos)).toBe('Photos');
+    expect(nameOf(photos)).toBe('Photos');
+    expect(photos.querySelector('app-icon')).toBeNull();
+    expectOneButton(photos);
+
+    const video = cellNamed('Video');
+    const still = video.querySelector('video');
+    expect(still?.getAttribute('src')).toBe('media/video-1');
+    expect(still?.muted).toBe(true);
+    expect(still?.autoplay).toBe(false);
+    expect(still?.paused).toBe(true);
+    expect(still?.getAttribute('aria-hidden')).toBe('true');
+    expect(labelOf(video)).toBe('Video');
+    expect(nameOf(video)).toBe('Video');
+    expectOneButton(video);
+  });
+
+  it('PV4: with no song chosen the cell Music shows its icon and its label', async () => {
+    await drawBoard('home');
+    const music = cellNamed('Music');
+    expect(nameOf(music)).toBe('Music');
+    expect(labelOf(music)).toBe('Music');
+    expect(music.querySelector('app-icon')).not.toBeNull();
+    expect(music.querySelector('.song')).toBeNull();
+  });
+
+  it('PV5: the cell Music shows the song that plays and then is paused, with a sign and its name', async () => {
+    source.items.music = source.items.music.map((item) =>
+      item.id === 'song-2' ? { ...item, detail: 'Album 1' } : item,
+    );
+    await drawBoard('home');
+    const player = TestBed.inject(MediaPlayer);
+    await player.pick('music', player.items('music')[1]);
+    await fixture.whenStable();
+
+    const music = cellNamed('Music');
+    expect(nameOf(music)).toBe('Music, playing Song 2');
+    const song = music.querySelector('.song');
+    const detail = music.querySelector('.about');
+    expect(song?.textContent?.trim()).toBe('Song 2');
+    expect(detail?.textContent?.trim()).toBe('Album 1');
+    // The song lies over its second line.
+    expect(song?.compareDocumentPosition(detail as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(music.querySelector('.sign')?.getAttribute('data-sign')).toBe('pause');
+    expectOneButton(music);
+
+    await player.toggle();
+    await fixture.whenStable();
+    expect(nameOf(music)).toBe('Music, paused, Song 2');
+    expect(music.querySelector('.sign')?.getAttribute('data-sign')).toBe('play');
+  });
+
+  it('PV6: the progress line shows how far the song is, and is gone when the source does not know', async () => {
+    await drawBoard('home');
+    source.nowPlays('song-2', { place: { position: 30, duration: 120 } });
+    await fixture.whenStable();
+    const music = cellNamed('Music');
+    expect(music.querySelector<HTMLElement>('.bar > span')?.style.width).toBe('25%');
+
+    source.nowPlays('song-2');
+    await fixture.whenStable();
+    expect(music.querySelector('.bar')).toBeNull();
+  });
+
+  it('PV7: a photo that cannot be drawn leaves the icon and the label of the cell Photos', async () => {
+    await drawBoard('home');
+    const photos = cellNamed('Photos');
+    photos.querySelector('img')?.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+    expect(photos.querySelector('img')).toBeNull();
+    expect(photos.querySelector('app-icon')).not.toBeNull();
+    expect(labelOf(photos)).toBe('Photos');
+    expect(nameOf(photos)).toBe('Photos');
+  });
+
+  it('PV8: the cell Music draws the picture of the album while the source gives one', async () => {
+    await drawBoard('home');
+    const picture = 'https://i.scdn.co/image/album-2';
+    source.nowPlays('song-2', { picture });
+    await fixture.whenStable();
+    const music = cellNamed('Music');
+    expect(music.querySelector('.picture img')?.getAttribute('src')).toBe(picture);
+
+    source.nowPlays('song-2');
+    await fixture.whenStable();
+    expect(music.querySelector('.picture img')).toBeNull();
+    expect(music.querySelector('.song')?.textContent?.trim()).toBe('Song 2');
+  });
+
   it('BS3 of feature 14: the media group of the Photos board holds Photo 1 to Photo 6', async () => {
     await drawBoard('photos');
     expect(cellNames()).toEqual([

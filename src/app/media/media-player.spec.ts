@@ -140,4 +140,15 @@ describe('MediaPlayer', () => {
     source.nowPlays('song-5');
     expect(player.playing()?.label).toBe('Song 5');
   });
+
+  it('PV9: the previews are the first photo and the first video, and no photo gives no preview', async () => {
+    await player.refresh();
+    expect(player.preview('photos')?.label).toBe('Photo 1');
+    expect(player.preview('video')?.label).toBe('Video 1');
+
+    source.items.photos = [];
+    await player.refresh();
+    expect(player.preview('photos')).toBeNull();
+    expect(player.preview('video')?.label).toBe('Video 1');
+  });
 });

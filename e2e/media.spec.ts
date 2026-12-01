@@ -11,8 +11,10 @@ import {
   switchKey,
 } from './support/scan';
 import {
+  ALBUM_PICTURE,
   CANNED_CODE,
   EMPTY,
+  SONG_ARTIST,
   SPOTIFY_ACCOUNT_NAME,
   THIS_MAC,
   openWithSpotify,
@@ -25,8 +27,8 @@ import {
 } from './support/spotify';
 
 // The cases SP1 to SP13 of check A6 of specs/features/14-music-photos-video/validation.md, which
-// is Spotify with canned replies, and the cases F3f and F3g of check A8, which is a playlist with
-// no songs. Each page answers every call to Spotify with the canned Spotify
+// is Spotify with canned replies, the cases F3f and F3g of check A8, which is a playlist with
+// no songs, and the case SP14 of check A10, which is the previews on the home cells. Each page answers every call to Spotify with the canned Spotify
 // of e2e/support/spotify.ts, so no test reaches Spotify.
 
 const title = (page: Page) => page.locator('h1');
@@ -326,6 +328,23 @@ test('SP13: with no device the category says so, and Check again finds This Mac'
 
   await closeSettings(page);
   await expect(cell(page, 'Music')).toBeVisible();
+});
+
+test('SP14: home shows the song that Spotify plays in the cell Music, with the picture of its album', async ({
+  page,
+  spotify,
+}) => {
+  spotify.nowPlaying = { song: 5, playing: true, progressMs: 10_000, picture: true };
+  await openWithSpotify(page, '/', 'Home', { stored: { selectionMode: 'step' }, connected: true });
+  const music = cell(page, 'Music, playing Song 5');
+  await expect(music.locator('.song')).toHaveText('Song 5');
+  await expect(music.locator('.about')).toHaveText(SONG_ARTIST);
+  const picture = music.locator('.picture img');
+  await expect(picture).toHaveAttribute('src', ALBUM_PICTURE);
+  await expect
+    .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  expect(spotify.playerCalls).toEqual([]);
 });
 
 test('F3f: with the playlist Empty picked the Music category says so, and home shows no cell Music', async ({
