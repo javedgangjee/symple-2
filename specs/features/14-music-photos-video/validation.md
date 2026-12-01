@@ -273,3 +273,34 @@ The run was on the branch `feature/14-music-photos-video` at commit da4982e, wit
 ### Verdict
 
 Not ready. The automated checks all pass. Check H1, which is music from `~/Music` in the Mac app, passed. Check H2, which is photos and video in the Mac app, failed with two changes asked by the user. The user paused the run on 2026-11-30 to have the changes made first, so checks H3, H4 and H5, which are the three Spotify checks, are not run yet.
+
+## Results, 2026-11-30
+
+The run was on the branch `feature/14-music-photos-video` at commit 418d085, with Node 22.23.5. It follows three changes made after the first run: Exit opens the home screen, the three home cells show previews, and the still of the cell Video is the frame a tenth of the way in.
+
+### Automated checks
+
+| Check | Result | Summary |
+| ----- | ------ | ------- |
+| A1, the build, lint, format and the old tests | Pass | All nine commands ended with no errors. `npm test` passed 596 tests in 46 files. `npm run e2e` passed 355 tests. `npm run test:mac` passed 22 tests. `npm run e2e:mac` passed 43 tests. No test was skipped. |
+| A2 to A9, the checks of the player, the board data, the Electron code, the media in the Mac app, Spotify with canned replies, and findings 2, 3 and 4 of review.md | Pass | Every case passed, with cases MA23d and MA26, which are the picks on Exit, at their new expected results. |
+| A10, the previews on the three home cells | Pass | Cases PV1 to PV10, MA33 to MA35 and SP14 passed. |
+
+### Manual checks
+
+| Check | Result | Summary |
+| ----- | ------ | ------- |
+| H1, music from `~/Music` in the Mac app | Pass | The pass of 2026-11-29 stands. It was run on the build before the three changes and was not run again. |
+| H2, photos and video in the Mac app | Pass | The user ran it again on the build of commit 418d085, with the previews and with Exit to the home screen. The first try of the day showed a dark cell Video, because the sample video opens on a black frame. The still was moved a tenth of the way in, and the check then passed. |
+| H3, Spotify in the web app | Not run | Spotify refused the sign in with "redirect_uri: Not matching configuration". The return address `http://127.0.0.1:4200/spotify-callback` is not on the list of the Spotify app in the dashboard of Spotify. The user skipped the check. |
+| H4, Spotify in the Mac app | Not run | It needs the return address `symple://spotify-callback` in the same dashboard. |
+| H5, Spotify with no device | Not run | It needs a working sign in to Spotify first. |
+
+### Requirements with no passing check
+
+- Item 30, which is the reuse of the Spotify client id and the four return addresses, is covered only by check H3, which is not run. The four addresses are not in the dashboard yet.
+- Items 2, 9, 10, 11, 37, 38, 40 and 41 have no check in this file. Each states a rule or a limit of scope, as the results of 2026-11-29 say.
+
+### Verdict
+
+Incomplete. Every automated check passes, and the manual checks H1 and H2 pass. The three Spotify checks H3, H4 and H5 are not run, and no real Spotify account has been tried. The user chose on 2026-11-30 to merge the feature and to run the three checks later. Finding 1 of review.md, which is the saved set of boards that never gets the new boards, the previews or the new Exit, is still open. The account of the user got the cells only after its boards document was deleted in Firestore twice.
